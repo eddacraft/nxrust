@@ -44,6 +44,11 @@ const INHERITED_BUILD = "^build";
  * self-edge, and a named/array `projects` (e.g. `['my-crate']`) is a specific
  * edge — both are left alone. `'dependencies'` is only Nx's sentinel as a bare
  * string, never inside an array, so no array branch is needed.
+ *
+ * `projects: 'dependencies'` is the legacy magic-string form: Nx 22 still
+ * honours it, while Nx 24 rejects it at task-graph time (pointing at
+ * `nx repair`). It is still recognised here so the seam strips it on every
+ * supported major rather than leaving an inherited build edge behind.
  */
 export function isInheritedBuildDep(entry: DependsOnEntry): boolean {
   if (typeof entry === "string") return entry === INHERITED_BUILD;

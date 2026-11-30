@@ -82,6 +82,20 @@ function md(packages: CargoMetadata["packages"]): CargoMetadata {
   };
 }
 
+describe("plugin entry point (Nx 22/23/24 compatibility)", () => {
+  it("exports createNodes and a createNodesV2 alias bound to the same implementation", async () => {
+    const entry = await import("./index");
+    // Nx 23+ resolves `createNodes`; Nx 22 resolves `createNodesV2` first.
+    // Both must be the identical batched tuple so every supported major infers
+    // the same graph.
+    expect(entry.createNodes).toBeDefined();
+    expect(entry.createNodesV2).toBe(entry.createNodes);
+    expect(entry.createNodes[0]).toBe("**/Cargo.toml");
+    expect(typeof entry.createNodes[1]).toBe("function");
+    expect(typeof entry.createDependencies).toBe("function");
+  });
+});
+
 describe("createDependencies", () => {
   beforeEach(async () => {
     const { __resetGraphCacheForTests } = await load();
@@ -132,7 +146,7 @@ describe("createDependencies", () => {
       nxJsonConfiguration: {},
     };
 
-    const edges = createDependencies({}, ctx);
+    const edges = await createDependencies({}, ctx);
     expect(edges).toHaveLength(1);
     expect(edges[0]).toMatchObject({ source: "app", target: "lib" });
   });
@@ -211,7 +225,7 @@ describe("createDependencies", () => {
       nxJsonConfiguration: {},
     };
 
-    const edges = createDependencies({}, ctx);
+    const edges = await createDependencies({}, ctx);
     expect(edges).toHaveLength(1);
     expect(edges[0]).toMatchObject({ source: "app", target: "cargo:serde" });
   });
@@ -307,8 +321,8 @@ describe("inferred project targets", () => {
     });
     await setMetadata(md([publishablePkg]));
 
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -366,8 +380,8 @@ describe("inferred project targets", () => {
     );
     await setMetadata(md([pkg({ name: "foo" })]));
 
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -408,8 +422,8 @@ describe("inferred project targets", () => {
       ]),
     );
 
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -450,8 +464,8 @@ describe("inferred project targets", () => {
       ]),
     );
 
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -506,8 +520,8 @@ describe("inferred project targets", () => {
       ]),
     );
 
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -536,8 +550,8 @@ describe("inferred project targets", () => {
   it("honours the narrowBuildOutputs false plugin option for inferred targets", async () => {
     await setMetadata(md([pkg({ name: "foo" })]));
 
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: { narrowBuildOutputs?: boolean },
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -573,8 +587,8 @@ describe("inferred project targets", () => {
       ]),
     );
 
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -617,8 +631,8 @@ describe("inferred project targets", () => {
       ]),
     );
 
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -675,8 +689,8 @@ describe("inferred default target set (TARGETS-001)", () => {
 
   async function inferProject(metadataPkg: CargoMetadata["packages"][0]): Promise<InferredProject> {
     await setMetadata(md([metadataPkg]));
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -788,8 +802,8 @@ describe("inferred target option overrides (TARGETS-002)", () => {
     over: Partial<CargoMetadata["packages"][0]> = {},
   ): Promise<InferredProject> {
     await setMetadata(md([pkg({ name: "foo", metadata: { nxrust }, ...over })]));
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -953,8 +967,8 @@ describe("graph cache invalidation", () => {
     graph: Awaited<ReturnType<typeof load>>,
     paths: readonly string[] = ["crates/foo/Cargo.toml"],
   ) {
-    const { createNodesV2 } = graph;
-    const fn = createNodesV2[1] as (
+    const { createNodes } = graph;
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -1128,15 +1142,15 @@ describe("inferred project tags", () => {
     vi.restoreAllMocks();
   });
 
-  // Run `createNodesV2` over a metadata set and return the inferred project
+  // Run `createNodes` over a metadata set and return the inferred project
   // configs keyed by root, so tests can assert tags per crate.
   async function inferProjects(
     packages: CargoMetadata["packages"],
     paths: readonly string[],
   ): Promise<Record<string, { projectType?: string; tags?: string[] }>> {
     await setMetadata(md(packages));
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },
@@ -1257,10 +1271,10 @@ describe("inferred project tags", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("preserves tags on the cache-hit path (second createNodesV2 call)", async () => {
+  it("preserves tags on the cache-hit path (second createNodes call)", async () => {
     await setMetadata(md([pkg({ name: "foo", metadata: { nxrust: { tags: ["cargo"] } } })]));
-    const { createNodesV2 } = await load();
-    const fn = createNodesV2[1] as (
+    const { createNodes } = await load();
+    const fn = createNodes[1] as (
       paths: readonly string[],
       opts: unknown,
       ctx: { workspaceRoot: string; nxJsonConfiguration: object },

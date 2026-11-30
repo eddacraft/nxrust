@@ -38,9 +38,10 @@
     "clean": "rm -rf dist",
     "e2e": "node ./tools/e2e-smoke.mjs",
     "cache-matrix": "node ./tools/cache-matrix.mjs",
+    "e2e:generated": "node ./tools/generated-workspace.mjs",
     "prepublishOnly": "node ./tools/assert-release-branch.mjs && pnpm build && pnpm test && pnpm e2e",
     "release:dry-run": "pnpm build && npm pack --dry-run",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -49,15 +50,15 @@
     "chalk": "^4.1.2"
   },
   "devDependencies": {
-    "@nx/devkit": "^22.7.12",
+    "@nx/devkit": "^24.1.0",
     "@types/node": "^22.10.0",
-    "nx": "^22.7.12",
-    "typescript": "^5.6.0",
+    "nx": "^24.1.0",
+    "typescript": "^5.9.3",
     "vite": "^7.3.7",
     "vitest": "^5.1.0"
   },
   "peerDependencies": {
-    "@nx/devkit": "^22.6.5"
+    "@nx/devkit": "^22.6.5 || ^23.0.0 || ^24.0.0"
   },
   "pnpm": {
     "overrides": {

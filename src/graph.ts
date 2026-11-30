@@ -4,13 +4,14 @@ import {
   normalizePath,
   type CreateDependencies,
   type CreateDependenciesContext,
-  type CreateNodesContextV2,
-  type CreateNodesResultV2,
-  type CreateNodesV2,
+  DependencyType,
+  type CreateNodes,
+  type CreateNodesContext,
+  type CreateNodesResultArray,
   type ProjectConfiguration,
+  type ProjectGraphExternalNode,
   type RawProjectGraphDependency,
 } from "@nx/devkit";
-import { DependencyType, type ProjectGraphExternalNode } from "nx/src/config/project-graph";
 import { statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { CargoMetadata, CargoPackage } from "./models/cargo-metadata";
@@ -29,7 +30,7 @@ import {
 
 /**
  * Glob that matches any Cargo.toml in the workspace. Nx invokes
- * `createNodesV2` with every matching file — the glob is just the filter.
+ * `createNodes` with every matching file — the glob is just the filter.
  */
 const CARGO_GLOB = "**/Cargo.toml";
 
@@ -45,7 +46,7 @@ interface NxRustPluginOptions {
 }
 
 /**
- * Cache `cargo metadata` per workspace root — Nx calls `createNodesV2` once per
+ * Cache `cargo metadata` per workspace root — Nx calls `createNodes` once per
  * matched Cargo.toml, and would otherwise spawn cargo N times per graph
  * recompute.
  *
@@ -158,7 +159,7 @@ function computeCached(
  * assumes Nx has re-keyed the graph by that name. Workspaces that override
  * the name via a `project.json` will lose dependency edges from that project.
  */
-export const createNodesV2: CreateNodesV2 = [
+export const createNodes: CreateNodes = [
   CARGO_GLOB,
   async (configFilePaths, options, context) => {
     const pluginOptions = options as NxRustPluginOptions | undefined;
@@ -180,10 +181,19 @@ export const createNodesV2: CreateNodesV2 = [
       },
       configFilePaths,
       options,
-      context as CreateNodesContextV2,
-    ) as Promise<CreateNodesResultV2>;
+      context as CreateNodesContext,
+    ) as Promise<CreateNodesResultArray>;
   },
 ];
+
+/**
+ * Nx 22 resolves `createNodesV2` before `createNodes`; Nx 23+ resolves the
+ * canonical `createNodes` name and only falls back to `createNodesV2`. Both
+ * names point at the same batched implementation, so every supported Nx major
+ * (22, 23, 24) loads the plugin identically. Drop the alias when Nx 22 leaves
+ * the support range.
+ */
+export const createNodesV2 = createNodes;
 
 export const createDependencies: CreateDependencies = (_opts, ctx: CreateDependenciesContext) => {
   const { projects, externalNodes, workspaceRoot } = ctx;
@@ -197,7 +207,7 @@ export const createDependencies: CreateDependencies = (_opts, ctx: CreateDepende
     // happens to share a workspace member's name cannot inject false edges
     // into the workspace project's dependency list.
     if (isExternal(pkg, workspaceRoot)) continue;
-    // Nx re-keys projects by `name` after `createNodesV2` emits them keyed by
+    // Nx re-keys projects by `name` after `createNodes` emits them keyed by
     // root; the lookup below relies on that transform.
     if (!projects[pkg.name]) continue;
 

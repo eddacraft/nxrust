@@ -11,7 +11,14 @@ import { RUST_SOURCES_PATTERNS, RUST_WORKSPACE_PATTERNS } from "../../utils/cach
 
 export interface InitGeneratorSchema {
   skipFormat?: boolean;
+  /**
+   * Register `@eddacraft/nxrust` in `nx.json#plugins` so crates are inferred.
+   * Defaults to true, unless `NX_ADD_PLUGINS=false` (Nx's own convention).
+   */
+  addPlugin?: boolean;
 }
+
+export const PLUGIN_NAME = "@eddacraft/nxrust";
 
 const DEFAULT_TOOLCHAIN = `[toolchain]
 channel = "stable"
@@ -50,25 +57,27 @@ export default async function initGenerator(
     logger.info("Created rust-toolchain.toml.");
   }
 
-  mergeRustNamedInputs(tree);
+  const addPlugin = options.addPlugin ?? process.env.NX_ADD_PLUGINS !== "false";
+  updateNxJsonForRust(tree, { addPlugin });
 
   if (!options.skipFormat) {
     await formatFiles(tree);
   }
 }
 
-function mergeRustNamedInputs(tree: Tree): void {
+function updateNxJsonForRust(tree: Tree, { addPlugin }: { addPlugin: boolean }): void {
   // `readNxJson` parses nx.json as JSONC, so a consumer's documented comments
   // don't throw the way raw `JSON.parse` would.
   const nxJson: NxJsonConfiguration = readNxJson(tree) ?? {};
   const namedInputs = nxJson.namedInputs ?? {};
 
-  // Evaluate both merges before combining so the second isn't short-circuited.
+  // Evaluate every merge before combining so none is short-circuited.
   const changedSources = mergeNamedInput(namedInputs, "rustSources", RUST_SOURCES_PATTERNS);
   const changedWorkspace = mergeNamedInput(namedInputs, "rustWorkspace", RUST_WORKSPACE_PATTERNS);
+  const changedPlugins = addPlugin && registerPlugin(nxJson);
 
   // Leave nx.json (and its formatting/comments) untouched when nothing merged.
-  if (!changedSources && !changedWorkspace) return;
+  if (!changedSources && !changedWorkspace && !changedPlugins) return;
 
   nxJson.namedInputs = namedInputs;
   // `updateNxJson` no-ops when nx.json is absent, so create it explicitly in
@@ -78,6 +87,22 @@ function mergeRustNamedInputs(tree: Tree): void {
   } else {
     writeJson(tree, "nx.json", nxJson);
   }
+}
+
+/**
+ * Add the plugin to `nx.json#plugins` unless it is already registered, in
+ * either the string form or the `{ plugin, options }` object form. Without
+ * this entry Nx never calls `createNodes`, so `nx add @eddacraft/nxrust`
+ * would otherwise leave a workspace with no inferred Rust projects.
+ */
+function registerPlugin(nxJson: NxJsonConfiguration): boolean {
+  const plugins = nxJson.plugins ?? [];
+  const registered = plugins.some((entry) =>
+    typeof entry === "string" ? entry === PLUGIN_NAME : entry.plugin === PLUGIN_NAME,
+  );
+  if (registered) return false;
+  nxJson.plugins = [...plugins, PLUGIN_NAME];
+  return true;
 }
 
 function mergeNamedInput(

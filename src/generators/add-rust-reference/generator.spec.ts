@@ -1,9 +1,18 @@
-import { addProjectConfiguration, logger, readProjectConfiguration, type Tree } from "@nx/devkit";
+import {
+  addProjectConfiguration,
+  logger,
+  readProjectConfiguration,
+  type TargetDependencyConfig,
+  type Tree,
+} from "@nx/devkit";
 import { createTreeWithEmptyWorkspace } from "@nx/devkit/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import addRustReferenceGenerator from "./generator";
 
-function seedWorkspace(tree: Tree, jsTestDependsOn: unknown[] | undefined = ["^build"]) {
+function seedWorkspace(
+  tree: Tree,
+  jsTestDependsOn: (string | TargetDependencyConfig)[] | undefined = ["^build"],
+) {
   addProjectConfiguration(tree, "web", {
     root: "packages/web",
     targets: {

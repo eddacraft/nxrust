@@ -283,8 +283,13 @@ original 02-monodon-parity module before refactor._
   _Accepted 2026-05-20 (consumer-driven, per D-007). Lifted to
   index-level [D-009](../index.aps.md#decisions) on 2026-05-20 so the
   rule binds future cross-language generators outside this module._
-- **D-WN5:** A crate whose root also holds a `package.json` (napi-rs /
-  wasm-pack layout) is a **JS-backed crate**. Nx merges it with the JS
+- **D-WN5:** A crate whose root (never the workspace root) also holds a
+  `package.json` that Nx itself infers as a project — matched by the
+  package-manager workspace globs (via Nx's own matcher), next to a
+  `project.json`, or `NX_INFER_ALL_PACKAGE_JSONS=true` — is a **JS-backed
+  crate** (napi-rs / wasm-pack layout). JS-backedness is part of the graph
+  cache fingerprint, and `createDependencies` maps cargo packages to Nx
+  projects through the pinned `package` option so edges survive the JS name. Nx merges it with the JS
   package into one project, and the JS tooling owns the contested names
   there: nxrust emits its cargo targets as `cargo-build` / `cargo-test`,
   drops the `lint` alias (`clippy` stays), keeps every uncontested name

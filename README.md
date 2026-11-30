@@ -39,14 +39,33 @@ The resulting `nx.json` entry is:
 
 ### Nx compatibility
 
-| nxrust     | Nx (`@nx/devkit` peer) | Proven in CI                                                                          |
-| ---------- | ---------------------- | ------------------------------------------------------------------------------------- |
-| Unreleased | 22.6.5+, 23.x, 24.x    | Nx 24.1.0 (unit, e2e, cache matrix, generated workspace); Nx 22.7.12 and 23.3.3 (e2e) |
-| 0.1 – 0.3  | 22.6.5+                | Nx 22.7.x                                                                             |
+| nxrust     | Nx (`@nx/devkit` peer) | Node.js (`engines`)       |
+| ---------- | ---------------------- | ------------------------- |
+| Unreleased | 22.6.5+, 23.x, 24.x    | `^20.19.0 \|\| >=22.12.0` |
+| 0.1 – 0.3  | 22.6.5+                | `>=20.0.0`                |
+
+The Node.js range is the union of what the supported Nx majors accept: Nx 22
+supports Node `^20.19.0` (plus 22 and 24), while Nx 23 dropped Node 20 and
+supports `^22.12.0`, 24 and 26. Nx 24 is assumed to keep at least Nx 23's
+floor (Nx only drops Node versions in a major). So a Node 20.19+ workspace
+must stay on Nx 22, and Nx 23/24 workspaces need Node 22.12+.
+
+**What is actually tested** (support beyond this is by contract, not proof):
+
+| Check                                                        | Nx                       | Node.js                                  | Rust                         |
+| ------------------------------------------------------------ | ------------------------ | ---------------------------------------- | ---------------------------- |
+| Unit tests, typecheck, e2e smoke, cache matrix (CI)          | 24.1.0                   | 24.x (`actions/setup-node` `24`)         | stable (`dtolnay/rust-toolchain`) |
+| e2e smoke incl. declaration check (CI `nx-compat`)           | 22.7.12, 23.3.3          | 24.x                                     | stable                       |
+| Fresh `create-nx-workspace` (CI `generated-workspace`)       | 24.1.0                   | 24.x                                     | stable + clippy/rustfmt      |
+| Local verification of this release                           | 22.7.12, 23.3.3, 24.1.0  | 26.13.1                                  | 1.100.0                      |
+
+Node 20.19 and 22.12 (the declared floors) are not exercised in CI.
 
 The plugin exports the canonical `createNodes` hook that Nx 23+ resolves, plus
-a `createNodesV2` alias bound to the same implementation for Nx 22. Nx 23
-dropped Node.js 20 support, so Nx 23/24 workspaces need Node.js 22 or newer.
+a `createNodesV2` alias bound to the same implementation for Nx 22. Its
+published type declarations use structural types (not `CreateNodes` /
+`CreateNodesV2` from `@nx/devkit`, whose names differ between Nx 22 and 24),
+and the e2e smoke type-checks them against each tested `@nx/devkit`.
 
 ## Why Cargo-native?
 
@@ -185,7 +204,8 @@ This is what makes `nx affected -t test` correct across your Rust crates.
 
 ## Requirements
 
-- Node.js ≥ 20 (Nx 23 and 24 need Node.js ≥ 22)
+- Node.js `^20.19.0 || >=22.12.0` (Nx 23 and 24 need ≥ 22.12) — see
+  [Nx compatibility](#nx-compatibility)
 - Nx 22.6.5+, 23 or 24
 - Cargo on `PATH`
 - A Cargo workspace at the Nx workspace root (or a single crate at root)

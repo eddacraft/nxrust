@@ -304,16 +304,19 @@ original 02-monodon-parity module before refactor._
   a publishable crate's cargo publish is emitted as `cargo-release-publish`
   (same executor and options), never under the release name. Every cargo
   publish target orders only *cargo* publishes of its in-workspace
-  normal/build deps: plain upstream crates via their `nx-release-publish`
-  (named by cargo package), JS-backed upstream crates via
-  `cargo-release-publish` (`dependencies: true`) — never a JS package's npm
-  `nx-release-publish`. With no JS-backed upstream it stays the
-  `^nx-release-publish` edge. All entries use `params: "forward"`, so a
-  `--dryRun` on the invoked target reaches every dependency publish.
-  Observed before on Nx 24.1.0 (`nx run cli:nx-release-publish --dryRun
-  --graph`): the old `^nx-release-publish` scheduled the binding's
-  `@nx/js` npm publish and gave both dependency publishes no `dryRun`,
-  i.e. a live cargo + npm publish during a "dry run". Observed before (Nx 24.1.0, temp workspace): with a
+  normal/build deps, named explicitly (never `dependencies: true`, because a
+  JS-backed project's Nx deps include its package.json workspace deps, whose
+  `nx-release-publish` is npm): plain upstream crates via
+  `{ target: "nx-release-publish", projects: [cargo names] }` (Nx
+  substitutes project.json renames), JS-backed upstream crates via
+  `{ target: "cargo-release-publish", projects: [merged JS project names] }`.
+  All entries use `params: "forward"`, so a `--dryRun` reaches every
+  dependency publish; the release-publish executor rejects a forwarded
+  `--package` that differs from a target's pinned crate. Observed before on
+  Nx 24.1.0 (`nx run cli:nx-release-publish --dryRun --graph`, no publish):
+  `^nx-release-publish` scheduled the binding's `@nx/js` npm publish and its
+  package.json dep's npm publish, and gave dependency publishes no `dryRun`
+  (a live cargo + npm publish during a "dry run"). Observed before (Nx 24.1.0, temp workspace): with a
   public JS package, `@nx/js:release-publish` silently replaced cargo
   publish; with a private JS package, `nx release publish` would have run
   `cargo publish` for the binding crate. Nx allows one executor per target

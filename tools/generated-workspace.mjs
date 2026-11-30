@@ -325,7 +325,31 @@ try {
     cliManifest,
     cliToml.replace('core = { path = "../core" }\n', 'core = { path = "../core" }\nengine_js = { path = "../engine-js" }\n'),
   );
+  // The binding's JS side also depends on a public workspace JS package
+  // (`util`, npm nx-release-publish). That edge is real in the Nx graph but
+  // must never be reached by a cargo publish.
+  const utilDir = join(wsDir, "packages", "util");
+  mkdirSync(utilDir, { recursive: true });
+  writeFileSync(
+    join(utilDir, "package.json"),
+    `${JSON.stringify({ name: "@nxrust-gen/util", version: "0.0.0" }, null, 2)}\n`,
+  );
+  const bindingPackageJson = join(bindingDir, "package.json");
+  const bindingPackage = JSON.parse(readFileSync(bindingPackageJson, "utf8"));
+  bindingPackage.dependencies = { "@nxrust-gen/util": "workspace:*" };
+  writeFileSync(bindingPackageJson, `${JSON.stringify(bindingPackage, null, 2)}\n`);
+  writeFileSync(
+    pnpmWorkspace,
+    readFileSync(pnpmWorkspace, "utf8").replace("packages:", 'packages:\n  - "packages/util"'),
+  );
   run("pnpm", nx("reset"));
+  const bindingGraphFile = join(workRoot, "graph-util.json");
+  run("pnpm", nx("graph", `--file=${bindingGraphFile}`));
+  const bindingEdges =
+    JSON.parse(readFileSync(bindingGraphFile, "utf8")).graph.dependencies["@nxrust-gen/engine-js"] ?? [];
+  if (!bindingEdges.some((dep) => dep.target === "@nxrust-gen/util")) {
+    throw new Error(`fixture setup: expected engine-js -> util JS edge, got ${JSON.stringify(bindingEdges)}`);
+  }
   if (executorOf("nx-release-publish") !== "@nx/js:release-publish") {
     throw new Error(`expected the public JS package to own nx-release-publish: ${executorOf("nx-release-publish")}`);
   }

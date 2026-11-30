@@ -16,7 +16,11 @@ import { dirname, join, relative } from "node:path";
 import type { CargoMetadata, CargoPackage } from "./models/cargo-metadata";
 import { cargoMetadata, isExternal } from "./utils/cargo";
 import { resolveToolchain, validateChannelLiteral } from "./utils/rust-toolchain";
-import { createJsPackageDetector, type JsPackageDetector } from "./utils/js-package";
+import {
+  createJsPackageDetector,
+  readJsProjectName,
+  type JsPackageDetector,
+} from "./utils/js-package";
 import { isNxRustTarget } from "./utils/rust-project";
 import { resolveEnvTargetDirRoot } from "./utils/target-dir";
 import {
@@ -87,9 +91,11 @@ function workspaceFingerprint(workspaceRoot: string, knownManifests: readonly st
   // of roots rather than file mtimes so unrelated package.json edits don't
   // re-spawn `cargo metadata`.
   const isJsPackage = createJsPackageDetector(workspaceRoot);
+  // The JS project name feeds publish ordering (D-WN6), so a rename counts too.
   const jsBacked = knownManifests
     .map((manifest) => normalizePath(relative(workspaceRoot, dirname(manifest))) || ".")
     .filter((root) => isJsPackage(root))
+    .map((root) => `${root}=${readJsProjectName(workspaceRoot, root) ?? ""}`)
     .sort();
   const parts = [
     `jsBacked:${jsBacked.join(",")}`,
@@ -669,19 +675,21 @@ function indexVersions(metadata: CargoMetadata): Map<string, string> {
  * `dependsOn` for a crate's cargo publish target (`nx-release-publish`, or
  * `cargo-release-publish` on a JS-backed crate, D-WN6). Cargo needs every
  * in-workspace normal/build dependency on the registry first, and only cargo
- * publishes may be pulled in — never a JS package's npm publish:
+ * publishes may be pulled in — never a JS package's npm publish. So the
+ * entries name exactly the cargo dependencies, never `dependencies: true`:
+ * a JS-backed project's Nx dependencies also include its package.json
+ * workspace deps, whose `nx-release-publish` is an npm publish.
  *
- * - plain upstream crates → their `nx-release-publish` (cargo publish), named
- *   explicitly by cargo package name;
- * - JS-backed upstream crates → their `cargo-release-publish`, reached with
- *   `dependencies: true` because their Nx name is the JS package's. Only
- *   JS-backed crates carry that target, so nothing else runs.
+ * - plain upstream crates → their `nx-release-publish` (cargo publish), by
+ *   cargo package name (Nx substitutes project.json renames in `projects`);
+ * - JS-backed upstream crates → their `cargo-release-publish`, by the Nx
+ *   project name of the merged JS project (`readJsProjectName`).
  *
- * With no JS-backed upstream this is the plain `^nx-release-publish` edge.
- * Every entry forwards CLI params (`params: "forward"`) so `--dry-run`,
+ * Every entry forwards CLI params (`params: "forward"`) so `--dryRun`,
  * `--registry` etc. reach the dependency publishes: a dry run must never
- * trigger a live publish of an upstream crate that is not itself part of
- * the initial `nx release publish` task set.
+ * trigger a live publish of an upstream crate that is not itself part of the
+ * initial `nx release publish` task set. (A `package` override cannot leak
+ * this way: the executor rejects one that differs from the pinned crate.)
  */
 function cargoPublishDependsOn(
   pkg: CargoPackage,
@@ -689,29 +697,43 @@ function cargoPublishDependsOn(
   isJsPackage: JsPackageDetector,
 ): TargetDependencyConfig[] {
   const plainUpstream = new Set<string>();
-  let jsBackedUpstream = false;
+  const jsBackedUpstream = new Set<string>();
   for (const dep of pkg.dependencies) {
     if (dep.kind === "dev" || !dep.path || isExternal(dep, workspaceRoot)) continue;
     const depRoot = normalizePath(relative(workspaceRoot, dep.path)) || ".";
-    if (isJsPackage(depRoot)) jsBackedUpstream = true;
-    else plainUpstream.add(dep.name);
+    if (!isJsPackage(depRoot)) {
+      plainUpstream.add(dep.name);
+      continue;
+    }
+    const nxName = readJsProjectName(workspaceRoot, depRoot);
+    if (nxName) {
+      jsBackedUpstream.add(nxName);
+    } else {
+      // Can't name it: leave it out rather than guess. `cargo publish` then
+      // fails loudly if that crate is not on the registry yet.
+      logger.warn(
+        `nxrust:publish-order-unresolved: cannot resolve the Nx project for JS-backed crate ` +
+          `\`${dep.name}\` (${depRoot}); publish it with its cargo-release-publish target first.`,
+      );
+    }
   }
 
-  if (!jsBackedUpstream) {
-    return [{ target: "nx-release-publish", dependencies: true, params: "forward" }];
+  const entries: TargetDependencyConfig[] = [];
+  if (plainUpstream.size > 0) {
+    entries.push({
+      target: "nx-release-publish",
+      projects: [...plainUpstream].sort(),
+      params: "forward",
+    });
   }
-  return [
-    ...(plainUpstream.size > 0
-      ? [
-          {
-            target: "nx-release-publish",
-            projects: [...plainUpstream].sort(),
-            params: "forward" as const,
-          },
-        ]
-      : []),
-    { target: "cargo-release-publish", dependencies: true, params: "forward" },
-  ];
+  if (jsBackedUpstream.size > 0) {
+    entries.push({
+      target: "cargo-release-publish",
+      projects: [...jsBackedUpstream].sort(),
+      params: "forward",
+    });
+  }
+  return entries;
 }
 
 /**

@@ -134,8 +134,10 @@ Promote individual Work Items to Ready when:
 
 ### LIST-001 — `nxrust list` / metadata target (ISS-004 #5)
 
-- **Status:** Ready (promoted 2026-06-21 under D-012 — Anvil's #5 upstream ask;
-  not yet built. Reconciled 2026-08-10.)
+- **Status:** Complete on `feat/nx24-modernization` (2026-11-30) — read-only
+  `@eddacraft/nxrust:list` generator (aliases `ls`, `crates`), human + `--json`,
+  unit-tested collector, asserted in the e2e smoke on Nx 22/23/24 and in the
+  generated-workspace proof. _Was: Ready (promoted 2026-06-21 under D-012)._
 - **Dependencies:** AFFECTED-001 (D-012 queue order — one Ready slice at a time;
   AFFECTED-001 is the next unbuilt Anvil ask after CACHE-OBS-001.)
 - **Intent:** First-class crate / package / target / workspace-membership

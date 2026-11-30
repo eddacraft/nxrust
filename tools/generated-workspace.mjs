@@ -9,7 +9,7 @@
 //   3. a Cargo path dependency cli -> core must surface as an Nx graph edge
 //   4. `nx run-many` over the cacheable targets passes, and a second run is
 //      served entirely from the Nx cache
-//   5. the read-only `doctor` generator runs clean
+//   5. the read-only `doctor` and `list` generators report the workspace
 //   6. `nx affected --explain` attributes a crate edit and a Cargo.lock edit
 //      to the right crates (AFFECTED-001, Nx 23+)
 //
@@ -158,6 +158,21 @@ try {
     throw new Error("doctor reported findings on a clean generated workspace");
   }
   console.log("generated-workspace: doctor clean OK");
+
+  // LIST-001: the read-only crate listing reflects the generated crates.
+  const listed = capture("pnpm", nx("g", "@eddacraft/nxrust:list", "--json"));
+  const crates = JSON.parse(listed.slice(listed.indexOf("["), listed.lastIndexOf("]") + 1));
+  const cli = crates.find((c) => c.project === "cli");
+  const core = crates.find((c) => c.project === "core");
+  if (
+    crates.length !== 2 ||
+    cli?.kind !== "binary" ||
+    core?.kind !== "library" ||
+    JSON.stringify(cli.workspaceDependencies) !== JSON.stringify(["core"])
+  ) {
+    throw new Error(`unexpected nxrust:list output: ${JSON.stringify(crates)}`);
+  }
+  console.log("generated-workspace: list crates OK");
 
   // AFFECTED-001: Nx 23+ explains affected tasks natively (`--explain`). Prove
   // nxrust's inferred inputs give it the right answers: a crate source edit

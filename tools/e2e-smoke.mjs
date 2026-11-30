@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -46,6 +46,17 @@ rmSync(join(fixtureDir, "node_modules", "@eddacraft", "nxrust"), {
   recursive: true,
   force: true,
 });
+// The packed tarball keeps the same file name across builds, so pnpm would
+// otherwise reuse a previously extracted copy from the fixture's virtual store
+// and silently test a stale build. Drop every extracted nxrust entry.
+const virtualStore = join(fixtureDir, "node_modules", ".pnpm");
+if (existsSync(virtualStore)) {
+  for (const entry of readdirSync(virtualStore)) {
+    if (entry.startsWith("@eddacraft+nxrust@")) {
+      rmSync(join(virtualStore, entry), { recursive: true, force: true });
+    }
+  }
+}
 
 // NXRUST_E2E_NX_VERSION runs the same smoke against another supported Nx major
 // (the compat CI matrix). Unset, the fixture's locked Nx version is used.
@@ -65,9 +76,19 @@ try {
     cwd: fixtureDir,
   });
   if (nxVersionOverride) {
-    run("pnpm", ["add", "--save-dev", "--lockfile=false", `nx@${nxVersionOverride}`], {
-      cwd: fixtureDir,
-    });
+    // Align @nx/devkit with nx, as `nx migrate` does in a real workspace;
+    // otherwise pnpm auto-installs the newest devkit the peer range allows.
+    run(
+      "pnpm",
+      [
+        "add",
+        "--save-dev",
+        "--lockfile=false",
+        `nx@${nxVersionOverride}`,
+        `@nx/devkit@${nxVersionOverride}`,
+      ],
+      { cwd: fixtureDir },
+    );
   }
 } finally {
   writeFileSync(fixturePackage, fixturePackageBeforeTarballInstall);
@@ -145,6 +166,18 @@ try {
     );
   }
   console.log(`e2e: inferred target option overrides OK — ${JSON.stringify(testOptions)}`);
+
+  // LIST-001: the read-only crate listing runs on every supported Nx major and
+  // agrees with the inferred graph.
+  const listed = capture("pnpm", ["exec", "nx", "g", "@eddacraft/nxrust:list", "--json"], {
+    cwd: fixtureDir,
+  });
+  const crates = JSON.parse(listed.slice(listed.indexOf("["), listed.lastIndexOf("]") + 1));
+  const smoke = crates.find((c) => c.project === "smoke");
+  if (!smoke || smoke.cargoPackage !== "smoke" || !smoke.targets.includes("check")) {
+    throw new Error(`nxrust:list did not report the smoke crate; got ${JSON.stringify(crates)}`);
+  }
+  console.log(`e2e: list OK — ${crates.map((c) => c.project).join(", ")}`);
 } catch (error) {
   console.error(String(error.message ?? error));
   process.exitCode = 1;

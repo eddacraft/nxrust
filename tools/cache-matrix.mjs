@@ -20,7 +20,7 @@
 // and needs no registry/network access — a cache miss must never become a
 // failure (module 04 constraint).
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -100,6 +100,17 @@ rmSync(join(fixtureDir, "node_modules", "@eddacraft", "nxrust"), {
   recursive: true,
   force: true,
 });
+// The packed tarball keeps the same file name across builds, so pnpm would
+// otherwise reuse a previously extracted copy from the fixture's virtual store
+// and silently test a stale build. Drop every extracted nxrust entry.
+const virtualStore = join(fixtureDir, "node_modules", ".pnpm");
+if (existsSync(virtualStore)) {
+  for (const entry of readdirSync(virtualStore)) {
+    if (entry.startsWith("@eddacraft+nxrust@")) {
+      rmSync(join(virtualStore, entry), { recursive: true, force: true });
+    }
+  }
+}
 
 run("pnpm", ["pack", "--pack-destination", packDir]);
 run("pnpm", ["install", "--frozen-lockfile"], { cwd: fixtureDir });

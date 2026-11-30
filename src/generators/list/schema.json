@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "NxRustList",
+  "title": "@eddacraft/nxrust:list",
+  "description": "List the inferred Rust crates (read-only): Nx project and cargo package names, kind, tags, nxrust targets, publishability, and crate dependencies.",
+  "type": "object",
+  "properties": {
+    "project": {
+      "type": "string",
+      "description": "Restrict the listing to a single project by name.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      }
+    },
+    "json": {
+      "type": "boolean",
+      "description": "Emit structured JSON instead of the human-readable layout.",
+      "default": false
+    }
+  },
+  "required": []
+}

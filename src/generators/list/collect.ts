@@ -1,0 +1,98 @@
+import type { ProjectGraph } from "@nx/devkit";
+import { isNxRustTarget, isRustProject } from "../../utils/rust-project";
+
+/**
+ * Pure crate-listing collector (LIST-001, Anvil ISS-004 #5). Kept apart from the
+ * generator so the shape is unit-testable against synthetic graphs.
+ *
+ * It reads straight off the project graph nxrust already inferred — it never
+ * re-runs `cargo metadata` — so the listing always matches what `nx` itself
+ * sees. Every listed crate is a Cargo workspace member: inference only emits
+ * workspace members, never registry/git/out-of-tree packages.
+ */
+
+/** One inferred Rust crate. */
+export interface CrateListEntry {
+  /** Nx project name (may differ from the cargo package when another plugin renames it). */
+  project: string;
+  /** Cargo package name (`cargo -p <name>`), read from the pinned `package` option. */
+  cargoPackage: string;
+  root: string;
+  /** `binary` when the crate has a `bin` target (Nx `application`), otherwise `library`. */
+  kind: "binary" | "library";
+  tags: string[];
+  /** nxrust-executor targets, alphabetised. */
+  targets: string[];
+  /** Whether `nx release publish` will publish it (crate is not `publish = false`). */
+  publishable: boolean;
+  /** Other workspace Rust crates this crate depends on. */
+  workspaceDependencies: string[];
+  /** External cargo crates (registry/git) this crate depends on directly. */
+  externalDependencies: string[];
+  /** Non-Rust Nx projects this crate depends on (e.g. via implicit dependencies). */
+  otherDependencies: string[];
+}
+
+export interface CollectCrateListOptions {
+  /** Restrict the listing to a single project by name. */
+  project?: string;
+}
+
+const CARGO_EXTERNAL_PREFIX = "cargo:";
+
+export function collectCrateList(
+  graph: ProjectGraph,
+  options: CollectCrateListOptions = {},
+): CrateListEntry[] {
+  const entries: CrateListEntry[] = [];
+
+  for (const [name, node] of Object.entries(graph.nodes)) {
+    if (options.project && name !== options.project) continue;
+    if (!isRustProject(node)) continue;
+
+    const targets = node.data?.targets ?? {};
+    const rustTargets = Object.keys(targets)
+      .filter((target) => isNxRustTarget(targets[target]))
+      .sort();
+    const cargoPackage =
+      rustTargets
+        .map((target) => (targets[target]?.options as { package?: unknown } | undefined)?.package)
+        .find((pkg): pkg is string => typeof pkg === "string") ?? name;
+
+    const workspaceDependencies: string[] = [];
+    const externalDependencies: string[] = [];
+    const otherDependencies: string[] = [];
+    for (const dep of graph.dependencies?.[name] ?? []) {
+      const external = graph.externalNodes?.[dep.target];
+      if (external) {
+        const pkg = (external.data as { packageName?: string } | undefined)?.packageName;
+        externalDependencies.push(
+          pkg ?? dep.target.replace(new RegExp(`^${CARGO_EXTERNAL_PREFIX}`), ""),
+        );
+      } else if (isRustProject(graph.nodes[dep.target])) {
+        workspaceDependencies.push(dep.target);
+      } else {
+        otherDependencies.push(dep.target);
+      }
+    }
+
+    entries.push({
+      project: name,
+      cargoPackage,
+      root: node.data?.root ?? "",
+      kind: node.data?.projectType === "application" || targets.run ? "binary" : "library",
+      tags: [...(node.data?.tags ?? [])],
+      targets: rustTargets,
+      publishable: isNxRustTarget(targets["nx-release-publish"]),
+      workspaceDependencies: unique(workspaceDependencies),
+      externalDependencies: unique(externalDependencies),
+      otherDependencies: unique(otherDependencies),
+    });
+  }
+
+  return entries.sort((a, b) => a.project.localeCompare(b.project));
+}
+
+function unique(values: string[]): string[] {
+  return [...new Set(values)].sort();
+}

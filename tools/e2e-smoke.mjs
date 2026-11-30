@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -71,25 +71,24 @@ run("pnpm", ["install", "--frozen-lockfile"], { cwd: fixtureDir });
 // tarball without writing it to the lockfile. The tarball integrity is not
 // stable across machines because it is generated during the current run.
 const fixturePackageBeforeTarballInstall = readFileSync(fixturePackage);
+const lockedNx = JSON.parse(fixturePackageBeforeTarballInstall.toString()).devDependencies.nx;
+const expectedNx = nxVersionOverride || lockedNx;
 try {
-  run("pnpm", ["add", "--save-dev", "--lockfile=false", tarball], {
-    cwd: fixtureDir,
-  });
-  if (nxVersionOverride) {
-    // Align @nx/devkit with nx, as `nx migrate` does in a real workspace;
-    // otherwise pnpm auto-installs the newest devkit the peer range allows.
-    run(
-      "pnpm",
-      [
-        "add",
-        "--save-dev",
-        "--lockfile=false",
-        `nx@${nxVersionOverride}`,
-        `@nx/devkit@${nxVersionOverride}`,
-      ],
-      { cwd: fixtureDir },
-    );
-  }
+  // Install the plugin with @nx/devkit aligned to nx, as `nx add` / `nx migrate`
+  // leave a real workspace; otherwise pnpm auto-installs the newest devkit the
+  // peer range allows. The aligned devkit also backs the declaration check.
+  run(
+    "pnpm",
+    [
+      "add",
+      "--save-dev",
+      "--lockfile=false",
+      tarball,
+      `nx@${expectedNx}`,
+      `@nx/devkit@${expectedNx}`,
+    ],
+    { cwd: fixtureDir },
+  );
 } finally {
   writeFileSync(fixturePackage, fixturePackageBeforeTarballInstall);
 }
@@ -98,8 +97,6 @@ console.log(`e2e: running against ${nxVersionOutput.trim().split("\n").join(" | 
 // Assert the fixture-local Nx exactly (not the "Global:" line, not a prefix),
 // both for an override and for the locked default, so a leftover override in
 // node_modules can never pass as the locked version.
-const expectedNx =
-  nxVersionOverride || JSON.parse(fixturePackageBeforeTarballInstall.toString()).devDependencies.nx;
 const localNx = nxVersionOutput.match(/Local:\s+v(\S+)/)?.[1];
 if (localNx !== expectedNx) {
   throw new Error(`expected fixture-local Nx ${expectedNx}, got ${localNx ?? "none"}:\n${nxVersionOutput}`);
@@ -110,6 +107,60 @@ if (localNx !== expectedNx) {
 // inferred target references. Without it the graph fails to load with
 // "rustSources is an invalid fileset". Snapshot the committed fixture files
 // first so a local run leaves no diff behind, restoring them in `finally`.
+// The published declarations must type-check against this Nx's @nx/devkit:
+// Nx 22 only exports the `CreateNodesV2` names, Nx 24 deprecates them. Only
+// errors in the consumer or in nxrust's own .d.ts count — Nx's own
+// declarations are not strict-clean and are not ours to judge.
+const typesDir = join(fixtureDir, ".types-check");
+rmSync(typesDir, { recursive: true, force: true });
+mkdirSync(typesDir, { recursive: true });
+try {
+  writeFileSync(
+    join(typesDir, "consumer.ts"),
+    [
+      'import type { CreateDependencies, CreateNodesV2, NxPluginV2 } from "@nx/devkit";',
+      'import { createDependencies, createNodes, createNodesV2 } from "@eddacraft/nxrust";',
+      "const viaCanonical: CreateNodesV2 = createNodes;",
+      "const viaAlias: CreateNodesV2 = createNodesV2;",
+      "const deps: CreateDependencies = createDependencies;",
+      "const plugin: NxPluginV2 = { name: \"@eddacraft/nxrust\", createNodes, createNodesV2, createDependencies };",
+      "// @ts-expect-error -- the export must be strongly typed, never `any`",
+      "const notAny: number = createNodes;",
+      "export { viaCanonical, viaAlias, deps, plugin, notAny };",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(
+    join(typesDir, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: false,
+        module: "commonjs",
+        moduleResolution: "node",
+        target: "ES2022",
+        types: [],
+      },
+      files: ["consumer.ts"],
+    }),
+  );
+  const tsc = spawnSync(
+    process.execPath,
+    [join(root, "node_modules", "typescript", "bin", "tsc"), "-p", typesDir],
+    { cwd: fixtureDir, encoding: "utf8" },
+  );
+  const ours = `${tsc.stdout ?? ""}${tsc.stderr ?? ""}`
+    .split("\n")
+    .filter((line) => /consumer\.ts|@eddacraft[+/]nxrust/.test(line));
+  if (ours.length > 0) {
+    throw new Error(`published declarations do not type-check against Nx ${expectedNx}:\n${ours.join("\n")}`);
+  }
+  console.log(`e2e: declarations type-check against @nx/devkit ${expectedNx} OK`);
+} finally {
+  rmSync(typesDir, { recursive: true, force: true });
+}
+
 const fixtureNxJsonBefore = readFileSync(fixtureNxJson);
 try {
   run("pnpm", ["exec", "nx", "g", "@eddacraft/nxrust:init", "--skipFormat", "--no-interactive"], {

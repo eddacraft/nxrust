@@ -5,9 +5,7 @@ import {
   type CreateDependencies,
   type CreateDependenciesContext,
   DependencyType,
-  type CreateNodes,
-  type CreateNodesContext,
-  type CreateNodesResultArray,
+  type NxJsonConfiguration,
   type ProjectConfiguration,
   type ProjectGraphExternalNode,
   type RawProjectGraphDependency,
@@ -172,7 +170,36 @@ function computeCached(
  * maps cargo packages back to Nx projects through the `package` option every
  * inferred target pins, so edges survive the rename.
  */
-export const createNodes: CreateNodes = [
+/**
+ * Structural `createNodes` tuple types, declared here rather than imported so
+ * the published `.d.ts` type-checks against every supported `@nx/devkit`:
+ * Nx 22 only exports the `...V2` names, Nx 24 deprecates them in favour of
+ * `CreateNodes` / `CreateNodesContext` / `CreateNodesResultArray`. These use
+ * only types every supported major exports, and are assignable to both.
+ */
+export interface NxRustCreateNodesContext {
+  readonly nxJsonConfiguration: NxJsonConfiguration;
+  readonly workspaceRoot: string;
+}
+export type NxRustCreateNodesResult = Array<
+  readonly [
+    configFileSource: string,
+    result: {
+      projects?: Record<string, Partial<ProjectConfiguration> & { root?: string }>;
+      externalNodes?: Record<string, ProjectGraphExternalNode>;
+    },
+  ]
+>;
+export type NxRustCreateNodes = readonly [
+  projectFilePattern: string,
+  createNodesFunction: (
+    projectConfigurationFiles: readonly string[],
+    options: unknown,
+    context: NxRustCreateNodesContext,
+  ) => Promise<NxRustCreateNodesResult>,
+];
+
+export const createNodes: NxRustCreateNodes = [
   CARGO_GLOB,
   async (configFilePaths, options, context) => {
     const pluginOptions = options as NxRustPluginOptions | undefined;
@@ -194,8 +221,8 @@ export const createNodes: CreateNodes = [
       },
       configFilePaths,
       options,
-      context as CreateNodesContext,
-    ) as Promise<CreateNodesResultArray>;
+      context,
+    ) as Promise<NxRustCreateNodesResult>;
   },
 ];
 

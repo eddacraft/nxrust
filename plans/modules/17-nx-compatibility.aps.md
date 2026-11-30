@@ -53,6 +53,10 @@ adapter shims needed to span it.
     `addPlugin: false` / `NX_ADD_PLUGINS=false`).
   - CI: `typecheck` (incl. specs), `nx-compat` e2e matrix (22.7.12, 23.3.3),
     `generated-workspace` job (fresh `create-nx-workspace` at 24.1.0).
+  - `engines.node` `^20.19.0 || >=22.12.0` (union of Nx 22 and Nx 23/24
+    Node support); tested-vs-supported matrix in the README.
+  - Published declarations use structural createNodes types and are
+    type-checked against each tested `@nx/devkit` (Nx 22 lacks `CreateNodes`).
 - **Validation:** `pnpm typecheck && pnpm build && pnpm test && pnpm e2e &&
 pnpm cache-matrix && pnpm e2e:generated`;
   `NXRUST_E2E_NX_VERSION=22.7.12 pnpm e2e`; `NXRUST_E2E_NX_VERSION=23.3.3 pnpm e2e`.
@@ -68,6 +72,8 @@ pnpm cache-matrix && pnpm e2e:generated`;
 
 | Risk                                                       | Impact | Likelihood | Mitigation                                                                  |
 | ---------------------------------------------------------- | ------ | ---------- | --------------------------------------------------------------------------- |
-| Published `.d.ts` references `CreateNodes`, which is the V1 type on Nx 22 | low    | low        | Types only; runtime is identical. Nx loads plugins untyped.                  |
+| Published `.d.ts` drifts from a supported `@nx/devkit`     | low    | low        | Structural types + per-major declaration check in the e2e smoke.            |
+| Declared Node floors (20.19, 22.12) are not exercised in CI | low    | low        | Floors follow Nx's own matrix; CI runs Node 24. Add a floor job if a consumer reports trouble. |
+| Nx 24's own Node row was not fetchable (nx.dev page 404)    | low    | low        | Assumed ≥ Nx 23's floor (Nx drops Node only in majors); recheck when docs return. |
 | An Nx minor inside a supported major breaks inference      | medium | low        | Compat matrix pins exact versions; bump them with each Nx upgrade.          |
 | `projects: 'dependencies'` legacy dependsOn rejected by Nx 24 | low    | low        | Cross-language seam still recognises and strips it on every major.          |

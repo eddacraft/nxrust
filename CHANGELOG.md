@@ -13,19 +13,29 @@
   22.7.12, 23.3.3 and 24.1.0, plus a freshly generated `create-nx-workspace`
   Nx 24 workspace (`pnpm e2e:generated`). Widened peer range → **minor** bump
   (D-008).
+- `engines.node` narrows from `>=20.0.0` to `^20.19.0 || >=22.12.0`, the union
+  of the Node ranges the supported Nx majors accept (Nx 22: `^20.19.0`; Nx 23
+  and 24 dropped Node 20). Node 20.0–20.18 was never usable with a supported
+  Nx release.
+- The published `createNodes` / `createNodesV2` declarations are now
+  structural types instead of `@nx/devkit`'s `CreateNodes`, which Nx 22 does
+  not export (TypeScript consumers on Nx 22 would have seen the export
+  degrade to `any`). The e2e smoke type-checks the declarations against each
+  tested `@nx/devkit`.
 - `init` (and therefore `nx add @eddacraft/nxrust`) now registers
   `@eddacraft/nxrust` in `nx.json#plugins`. Previously it only wrote the
   named inputs, so a fresh `nx add` left a workspace with no inferred Rust
   projects until the plugin entry was added by hand. Existing string or
   `{ plugin, options }` registrations are left untouched; pass
-  `--addPlugin=false` or set `NX_ADD_PLUGINS=false` to opt out.
+  `--addPlugin=false`, set `NX_ADD_PLUGINS=false`, or have
+  `useInferencePlugins: false` in nx.json to opt out.
 - New `@eddacraft/nxrust:list` generator (aliases `ls`, `crates`) — a
   read-only listing of the inferred Rust crates: Nx project name and cargo
   package name (they differ when another plugin renames a napi-rs binding),
   binary/library kind, tags, nxrust targets, publishability, and crate-level
   dependencies split into workspace crates, external cargo crates and other
-  Nx projects. Pass a project name to scope it, or `--json` for structured
-  output. Reads the project graph nxrust already inferred; makes no edits.
+  graph dependencies. Pass a project or cargo package name to scope it, or
+  `--json` for structured output. Reads the project graph nxrust already inferred; makes no edits.
   New generator → **minor** bump (D-008). Anvil's #5 upstream ask (LIST-001).
 - "Why is this crate affected?" is answered by Nx's native
   `nx affected --explain` (Nx 23+), whose reasons are Cargo-accurate because
@@ -33,11 +43,16 @@
   `docs/recipes/explain-affected.md` (AFFECTED-001, Anvil's #4 ask).
 - **Fix: crates that back a JS package no longer hijack its `build` / `test` /
   `lint` targets** (WN-003, Anvil's #6 ask). When a crate root also holds a
-  `package.json` (napi-rs / wasm-pack layout), Nx merges both into one
-  project; with nxrust ordered after the JS plugins in `nx.json`, `nx test
+  `package.json` that Nx infers as a JS project (in the package-manager
+  workspaces, next to a `project.json`, or `NX_INFER_ALL_PACKAGE_JSONS`) —
+  the napi-rs / wasm-pack layout — Nx merges both into one project; with nxrust ordered after the JS plugins in `nx.json`, `nx test
   <binding>` ran `cargo test` instead of the package's own test. nxrust now
   emits `cargo-build` / `cargo-test` there, drops the `lint` alias, and tags
-  the project `metadata.nxrust.backsJsPackage`, which `list` reports.
+  the project `metadata.nxrust.backsJsPackage`, which `list` reports. The
+  workspace-root crate and crates with a stray `package.json` are unaffected.
+  Cargo dependency edges now resolve through the pinned cargo package name,
+  so a crate whose Nx project carries a different name (JS package name or a
+  `project.json` rename) keeps its graph edges.
   Target-name change for those crates only → **minor** bump (D-008). If you
   invoked `nx build`/`nx test` on such a crate to run cargo, use
   `cargo-build`/`cargo-test` (or map them explicitly in `project.json`).

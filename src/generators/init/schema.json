@@ -12,7 +12,7 @@
     },
     "addPlugin": {
       "type": "boolean",
-      "description": "Register `@eddacraft/nxrust` in `nx.json#plugins` so Rust crates are inferred. Defaults to true unless `NX_ADD_PLUGINS=false`."
+      "description": "Register `@eddacraft/nxrust` in `nx.json#plugins` so Rust crates are inferred. Defaults to true unless `NX_ADD_PLUGINS=false` or nx.json sets `useInferencePlugins: false`."
     }
   },
   "required": []

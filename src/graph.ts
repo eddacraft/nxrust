@@ -12,11 +12,13 @@ import {
   type ProjectGraphExternalNode,
   type RawProjectGraphDependency,
 } from "@nx/devkit";
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { CargoMetadata, CargoPackage } from "./models/cargo-metadata";
 import { cargoMetadata, isExternal } from "./utils/cargo";
 import { resolveToolchain, validateChannelLiteral } from "./utils/rust-toolchain";
+import { createJsPackageDetector, type JsPackageDetector } from "./utils/js-package";
+import { isNxRustTarget } from "./utils/rust-project";
 import { resolveEnvTargetDirRoot } from "./utils/target-dir";
 import {
   buildTargetConfig,
@@ -80,7 +82,18 @@ function fileFingerprint(path: string): string {
 }
 
 function workspaceFingerprint(workspaceRoot: string, knownManifests: readonly string[]): string {
+  // Which crate roots are JS-backed changes the inferred target names
+  // (D-WN5), so it must invalidate the cache too — e.g. `napi new` adding a
+  // package.json, or a crate joining the pnpm workspaces. Recorded as a set
+  // of roots rather than file mtimes so unrelated package.json edits don't
+  // re-spawn `cargo metadata`.
+  const isJsPackage = createJsPackageDetector(workspaceRoot);
+  const jsBacked = knownManifests
+    .map((manifest) => normalizePath(relative(workspaceRoot, dirname(manifest))) || ".")
+    .filter((root) => isJsPackage(root))
+    .sort();
   const parts = [
+    `jsBacked:${jsBacked.join(",")}`,
     fileFingerprint(join(workspaceRoot, "Cargo.lock")),
     fileFingerprint(join(workspaceRoot, "Cargo.toml")),
     fileFingerprint(join(workspaceRoot, "rust-toolchain.toml")),
@@ -154,10 +167,10 @@ function computeCached(
  * for binary crates). Dependencies between workspace members and external
  * registry/git crates are published via `createDependencies`.
  *
- * Invariant: the Nx project name of a crate must equal its Cargo package
- * name. `inferProjectConfig` sets `name: pkg.name`, and `createDependencies`
- * assumes Nx has re-keyed the graph by that name. Workspaces that override
- * the name via a `project.json` will lose dependency edges from that project.
+ * `inferProjectConfig` sets `name: pkg.name`, but the final Nx name can differ
+ * (a JS package sharing the root, or a project.json rename). `createDependencies`
+ * maps cargo packages back to Nx projects through the `package` option every
+ * inferred target pins, so edges survive the rename.
  */
 export const createNodes: CreateNodes = [
   CARGO_GLOB,
@@ -201,27 +214,28 @@ export const createDependencies: CreateDependencies = (_opts, ctx: CreateDepende
   if (!metadata) return [];
 
   const out: RawProjectGraphDependency[] = [];
+  const projectForPackage = nxProjectsByCargoPackage(projects);
 
   for (const pkg of metadata.packages) {
     // Skip registry/git/out-of-tree packages so a transitive crate that
     // happens to share a workspace member's name cannot inject false edges
     // into the workspace project's dependency list.
     if (isExternal(pkg, workspaceRoot)) continue;
-    // Nx re-keys projects by `name` after `createNodes` emits them keyed by
-    // root; the lookup below relies on that transform.
-    if (!projects[pkg.name]) continue;
+    const source = projectForPackage(pkg.name);
+    if (!source) continue;
 
     for (const dep of pkg.dependencies) {
       // Dev deps shouldn't retrigger rebuilds of downstream projects.
       if (dep.kind === "dev") continue;
 
-      if (projects[dep.name]) {
-        out.push(makeDependency(pkg, dep.name, workspaceRoot));
+      const target = projectForPackage(dep.name);
+      if (target) {
+        out.push(makeDependency(pkg, source, target, workspaceRoot));
         continue;
       }
       const externalName = `cargo:${dep.name}`;
       if (externalNodes?.[externalName]) {
-        out.push(makeDependency(pkg, externalName, workspaceRoot));
+        out.push(makeDependency(pkg, source, externalName, workspaceRoot));
       }
     }
   }
@@ -237,6 +251,7 @@ function computeGraph(workspaceRoot: string, options: NxRustPluginOptions): Grap
 
   const projects: Record<string, ProjectConfiguration> = {};
   const externalNodes: Record<string, ProjectGraphExternalNode> = {};
+  const isJsPackage = createJsPackageDetector(workspaceRoot);
 
   const versionByPackage = indexVersions(metadata);
 
@@ -244,7 +259,7 @@ function computeGraph(workspaceRoot: string, options: NxRustPluginOptions): Grap
     if (isExternal(pkg, workspaceRoot)) continue;
 
     const root = normalizePath(dirname(relative(workspaceRoot, pkg.manifest_path)));
-    projects[root] = inferProjectConfig(pkg, root, workspaceRoot, options);
+    projects[root] = inferProjectConfig(pkg, root, workspaceRoot, options, isJsPackage);
 
     // Only create external nodes for DIRECT deps of workspace members. If we
     // scanned every package's deps, transitive registry crates would show up
@@ -279,6 +294,7 @@ function inferProjectConfig(
   root: string,
   workspaceRoot: string,
   pluginOptions: NxRustPluginOptions,
+  isJsPackage: JsPackageDetector,
 ): ProjectConfiguration {
   const hasBin = pkg.targets.some((t) => t.kind.includes("bin"));
   const isPrivate = pkg.publish?.length === 0;
@@ -341,14 +357,14 @@ function inferProjectConfig(
     return { resolvedToolchain: effective ?? baseToolchain };
   }
 
-  // A crate whose root also holds a package.json backs a JS package
-  // (napi-rs / wasm-pack layout): Nx merges both into one project, and the JS
+  // A crate whose root is also a JS package Nx infers (napi-rs / wasm-pack
+  // layout, see `createJsPackageDetector`): Nx merges both into one project, and the JS
   // tooling owns `build`, `test` and `lint` there. Emitting the cargo
   // executors under those names would clobber the JS targets whenever nxrust
   // sits after the JS plugins in nx.json (WN-003 / D-WN5), so the contested
   // targets move to `cargo-*` names and the `lint` alias is dropped (`clippy`
   // stays). Metadata target tables stay keyed by the canonical names.
-  const jsBacked = existsSync(join(workspaceRoot, root, "package.json"));
+  const jsBacked = isJsPackage(root);
   const contested = (name: "build" | "test") => (jsBacked ? `cargo-${name}` : name);
 
   const targets: ProjectConfiguration["targets"] = {
@@ -614,8 +630,33 @@ function indexVersions(metadata: CargoMetadata): Map<string, string> {
   return out;
 }
 
+/**
+ * Resolve a cargo package name to its Nx project name. Nx re-keys projects by
+ * `name` after `createNodes` emits them keyed by root, and the name can differ
+ * from the cargo package when another plugin claims it (a napi-rs binding's JS
+ * package name, D-WN5) or a project.json renames it. Every inferred nxrust
+ * target pins `options.package`, so that pin maps back; a project literally
+ * named after the package is the fallback.
+ */
+function nxProjectsByCargoPackage(
+  projects: Record<string, ProjectConfiguration>,
+): (cargoPackage: string) => string | undefined {
+  const byPackage = new Map<string, string>();
+  for (const [name, config] of Object.entries(projects)) {
+    for (const target of Object.values(config.targets ?? {})) {
+      const pinned = (target?.options as { package?: unknown } | undefined)?.package;
+      if (isNxRustTarget(target) && typeof pinned === "string" && !byPackage.has(pinned)) {
+        byPackage.set(pinned, name);
+      }
+    }
+  }
+  return (cargoPackage) =>
+    byPackage.get(cargoPackage) ?? (projects[cargoPackage] ? cargoPackage : undefined);
+}
+
 function makeDependency(
   pkg: CargoPackage,
+  sourceProject: string,
   targetName: string,
   workspaceRoot: string,
 ): RawProjectGraphDependency {
@@ -626,7 +667,7 @@ function makeDependency(
     : manifest;
   return {
     type: DependencyType.static,
-    source: pkg.name,
+    source: sourceProject,
     target: targetName,
     sourceFile,
   };

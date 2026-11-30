@@ -58,6 +58,12 @@ JS+Rust monorepos.
   Cargo-package directory rather than only by Nx project tag.
 - Plug into `nx release publish` so a single `nx release publish` covers
   both `npm publish` for JS and `cargo publish` for Rust.
+  _Narrowed by D-WN6 (2026-11-30):_ a JS-backed crate (crate root is also an
+  Nx JS project) is one Nx project with one `nx-release-publish`, owned by
+  the JS package; its cargo publish is the explicit `cargo-release-publish`
+  and is not part of `nx release publish`. Open for this module: which
+  version actions `nx release version` applies to such merged projects
+  (whether `Cargo.toml` is bumped alongside `package.json`).
 
 **Release modes (spec §6.8):**
 

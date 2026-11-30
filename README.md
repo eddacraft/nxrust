@@ -187,7 +187,10 @@ marks the project with `metadata.nxrust.backsJsPackage: true`. The JS
 package also owns `nx-release-publish` (so `nx release publish` publishes the
 npm package); a publishable crate's `cargo publish` is the explicit
 `cargo-release-publish` target instead, and never runs as part of
-`nx release` for such a crate. Cargo
+`nx release` for such a crate. Cargo publish targets order only cargo
+publishes of their in-workspace dependencies (a JS-backed dependency via its
+`cargo-release-publish`, never its npm publish) and forward `--dryRun` and
+other CLI params to them. Cargo
 dependency edges follow the crate even though the project carries the JS
 package name. Metadata target tables keep their canonical names
 (`targets.test` configures `cargo-test`). A single crate at the workspace

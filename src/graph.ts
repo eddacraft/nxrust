@@ -9,6 +9,7 @@ import {
   type ProjectConfiguration,
   type ProjectGraphExternalNode,
   type RawProjectGraphDependency,
+  type TargetDependencyConfig,
 } from "@nx/devkit";
 import { statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -423,7 +424,7 @@ function inferProjectConfig(
     // the cargo publish moves to `cargo-release-publish`: explicit, and the
     // same whichever plugin order nx.json uses (D-WN6).
     targets[jsBacked ? "cargo-release-publish" : "nx-release-publish"] = {
-      dependsOn: ["^nx-release-publish"],
+      dependsOn: cargoPublishDependsOn(pkg, workspaceRoot, isJsPackage),
       executor: "@eddacraft/nxrust:release-publish",
       options: optsFor("nx-release-publish"),
     };
@@ -662,6 +663,55 @@ function indexVersions(metadata: CargoMetadata): Map<string, string> {
     if (!out.has(pkg.name)) out.set(pkg.name, pkg.version);
   }
   return out;
+}
+
+/**
+ * `dependsOn` for a crate's cargo publish target (`nx-release-publish`, or
+ * `cargo-release-publish` on a JS-backed crate, D-WN6). Cargo needs every
+ * in-workspace normal/build dependency on the registry first, and only cargo
+ * publishes may be pulled in — never a JS package's npm publish:
+ *
+ * - plain upstream crates → their `nx-release-publish` (cargo publish), named
+ *   explicitly by cargo package name;
+ * - JS-backed upstream crates → their `cargo-release-publish`, reached with
+ *   `dependencies: true` because their Nx name is the JS package's. Only
+ *   JS-backed crates carry that target, so nothing else runs.
+ *
+ * With no JS-backed upstream this is the plain `^nx-release-publish` edge.
+ * Every entry forwards CLI params (`params: "forward"`) so `--dry-run`,
+ * `--registry` etc. reach the dependency publishes: a dry run must never
+ * trigger a live publish of an upstream crate that is not itself part of
+ * the initial `nx release publish` task set.
+ */
+function cargoPublishDependsOn(
+  pkg: CargoPackage,
+  workspaceRoot: string,
+  isJsPackage: JsPackageDetector,
+): TargetDependencyConfig[] {
+  const plainUpstream = new Set<string>();
+  let jsBackedUpstream = false;
+  for (const dep of pkg.dependencies) {
+    if (dep.kind === "dev" || !dep.path || isExternal(dep, workspaceRoot)) continue;
+    const depRoot = normalizePath(relative(workspaceRoot, dep.path)) || ".";
+    if (isJsPackage(depRoot)) jsBackedUpstream = true;
+    else plainUpstream.add(dep.name);
+  }
+
+  if (!jsBackedUpstream) {
+    return [{ target: "nx-release-publish", dependencies: true, params: "forward" }];
+  }
+  return [
+    ...(plainUpstream.size > 0
+      ? [
+          {
+            target: "nx-release-publish",
+            projects: [...plainUpstream].sort(),
+            params: "forward" as const,
+          },
+        ]
+      : []),
+    { target: "cargo-release-publish", dependencies: true, params: "forward" },
+  ];
 }
 
 /**

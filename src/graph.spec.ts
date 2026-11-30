@@ -764,6 +764,7 @@ describe("inferred default target set (TARGETS-001)", () => {
         inputs?: unknown[];
         outputs?: unknown[];
         options?: Record<string, unknown>;
+        dependsOn?: unknown[];
       }
     >;
   };
@@ -863,13 +864,62 @@ describe("inferred default target set (TARGETS-001)", () => {
       expect(project.targets["nx-release-publish"]).toBeUndefined();
       expect(project.targets["cargo-release-publish"]).toMatchObject({
         executor: "@eddacraft/nxrust:release-publish",
-        dependsOn: ["^nx-release-publish"],
+        dependsOn: [{ target: "nx-release-publish", dependencies: true, params: "forward" }],
         options: { package: "foo" },
       });
       // Uncontested cargo targets keep their names.
       expect(project.targets.check?.executor).toBe("@eddacraft/nxrust:check");
       expect(project.targets.clippy?.executor).toBe("@eddacraft/nxrust:clippy");
       expect(project.targets["fmt-check"]?.executor).toBe("@eddacraft/nxrust:fmt");
+    });
+
+    describe("cargo publish ordering never pulls in an npm publish (D-WN6)", () => {
+      type Dep = CargoMetadata["packages"][0]["dependencies"][0];
+      const pathDep = (name: string, kind: Dep["kind"] = null): Dep => ({
+        name,
+        req: "*",
+        path: `/ws/crates/${name}`,
+        source: null,
+        optional: false,
+        uses_default_features: true,
+        features: [],
+        kind,
+      });
+
+      it("plain crate with plain upstream: ^nx-release-publish, params forwarded", async () => {
+        const project = await inferProject(pkg({ name: "foo", dependencies: [pathDep("core")] }));
+
+        expect(project.targets["nx-release-publish"]?.dependsOn).toEqual([
+          { target: "nx-release-publish", dependencies: true, params: "forward" },
+        ]);
+      });
+
+      it("JS-backed crate depending on a JS-backed crate cargo-publishes it, never npm-publishes it", async () => {
+        await markJsBacked("crates/foo");
+        await markJsBacked("crates/binding");
+        const project = await inferProject(
+          pkg({
+            name: "foo",
+            dependencies: [pathDep("core"), pathDep("binding"), pathDep("helper", "dev")],
+          }),
+        );
+
+        expect(project.targets["cargo-release-publish"]?.dependsOn).toEqual([
+          // Plain upstream crates by cargo name: their nx-release-publish is cargo publish.
+          { target: "nx-release-publish", projects: ["core"], params: "forward" },
+          // JS-backed upstream: only its cargo-release-publish, not its (npm) nx-release-publish.
+          { target: "cargo-release-publish", dependencies: true, params: "forward" },
+        ]);
+      });
+
+      it("plain crate depending on a JS-backed crate orders that crate's cargo publish first", async () => {
+        await markJsBacked("crates/binding");
+        const project = await inferProject(pkg({ name: "foo", dependencies: [pathDep("binding")] }));
+
+        expect(project.targets["nx-release-publish"]?.dependsOn).toEqual([
+          { target: "cargo-release-publish", dependencies: true, params: "forward" },
+        ]);
+      });
     });
 
     it("emits no cargo publish target at all for a private JS-backed crate", async () => {

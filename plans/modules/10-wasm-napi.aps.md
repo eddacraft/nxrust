@@ -302,8 +302,18 @@ original 02-monodon-parity module before refactor._
   defect (Anvil ISS-004 #6). _Accepted 2026-11-30._
 - **D-WN6:** On a JS-backed crate the JS package owns `nx-release-publish`;
   a publishable crate's cargo publish is emitted as `cargo-release-publish`
-  (same executor, options and `^nx-release-publish` dependency), never under
-  the release name. Observed before (Nx 24.1.0, temp workspace): with a
+  (same executor and options), never under the release name. Every cargo
+  publish target orders only *cargo* publishes of its in-workspace
+  normal/build deps: plain upstream crates via their `nx-release-publish`
+  (named by cargo package), JS-backed upstream crates via
+  `cargo-release-publish` (`dependencies: true`) — never a JS package's npm
+  `nx-release-publish`. With no JS-backed upstream it stays the
+  `^nx-release-publish` edge. All entries use `params: "forward"`, so a
+  `--dryRun` on the invoked target reaches every dependency publish.
+  Observed before on Nx 24.1.0 (`nx run cli:nx-release-publish --dryRun
+  --graph`): the old `^nx-release-publish` scheduled the binding's
+  `@nx/js` npm publish and gave both dependency publishes no `dryRun`,
+  i.e. a live cargo + npm publish during a "dry run". Observed before (Nx 24.1.0, temp workspace): with a
   public JS package, `@nx/js:release-publish` silently replaced cargo
   publish; with a private JS package, `nx release publish` would have run
   `cargo publish` for the binding crate. Nx allows one executor per target

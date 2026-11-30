@@ -194,7 +194,26 @@ its `cargo-release-publish`, never an npm publish) and forward `--dryRun` and
 other CLI params to them. Any nxrust cargo publish inside a run that is a dry
 run anywhere (`--dryRun` on any task, or `NX_DRY_RUN=true` from
 `nx release publish --dry-run`) runs `cargo publish --dry-run`; a `--package`
-override that differs from a target's crate is rejected. Cargo
+override that differs from a target's crate is rejected.
+
+**Dry-running publishes in a mixed Rust/JS workspace.** nxrust guarantees
+its own cargo publishes are dry in any dry run. It cannot make *npm*
+publishes dry: those belong to `@nx/js`.
+
+| Invocation | Cargo publishes | npm publishes |
+| --- | --- | --- |
+| `nx release publish --dry-run` (JS release groups) | dry | dry |
+| `NX_DRY_RUN=true nx run <project>:nx-release-publish` | dry | dry |
+| `nx run <crate>:nx-release-publish --dryRun` / `<binding>:cargo-release-publish --dryRun` | dry | none scheduled |
+| `nx run-many -t nx-release-publish cargo-release-publish --dryRun` | dry | dry |
+| **`nx run <js-package>:nx-release-publish --dryRun`** | dry | **NOT dry for its npm dependencies** |
+
+The last row is unsafe: `@nx/js`'s npm `nx-release-publish` depends on
+`^nx-release-publish` without forwarding `--dryRun`, so an upstream workspace
+JS package would be published for real (an `@nx/js`/Nx limitation, shown by
+`pnpm e2e:publish` scenario S2). Use `nx release publish --dry-run` or
+`NX_DRY_RUN=true` instead. Rust crates can't join an `nx release` group yet
+(Nx needs Rust version actions, which nxrust does not ship). Cargo
 dependency edges follow the crate even though the project carries the JS
 package name. Metadata target tables keep their canonical names
 (`targets.test` configures `cargo-test`). A single crate at the workspace

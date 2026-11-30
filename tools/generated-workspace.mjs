@@ -10,6 +10,8 @@
 //   4. `nx run-many` over the cacheable targets passes, and a second run is
 //      served entirely from the Nx cache
 //   5. the read-only `doctor` generator runs clean
+//   6. `nx affected --explain` attributes a crate edit and a Cargo.lock edit
+//      to the right crates (AFFECTED-001, Nx 23+)
 //
 // Unlike tools/e2e-smoke.mjs (a committed, lockfile-frozen fixture), this proves
 // the plugin works in the workspace shape Nx itself generates today. It needs
@@ -156,6 +158,49 @@ try {
     throw new Error("doctor reported findings on a clean generated workspace");
   }
   console.log("generated-workspace: doctor clean OK");
+
+  // AFFECTED-001: Nx 23+ explains affected tasks natively (`--explain`). Prove
+  // nxrust's inferred inputs give it the right answers: a crate source edit
+  // reaches the crate and its dependents, and a Cargo.lock edit reaches every
+  // crate through the `rustWorkspace` named input.
+  const gitArgs = ["-c", "user.name=nxrust-e2e", "-c", "user.email=nxrust-e2e@example.invalid"];
+  run("git", ["init", "-q", "-b", "main"]);
+  run("git", ["add", "-A"]);
+  run("git", [...gitArgs, "commit", "-q", "-m", "generated workspace"]);
+
+  const explain = () => {
+    const out = capture("pnpm", nx("affected", "-t", "check", "--explain=stdout"));
+    return JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1)).affected ?? {};
+  };
+  const assertAffected = (label, affected, expected) => {
+    const got = Object.keys(affected).sort();
+    if (JSON.stringify(got) !== JSON.stringify([...expected].sort())) {
+      throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
+    }
+  };
+
+  const coreLib = join(wsDir, "crates", "core", "src", "lib.rs");
+  const coreSource = readFileSync(coreLib, "utf8");
+  writeFileSync(coreLib, `${coreSource}\n// touched\n`);
+  const sourceEdit = explain();
+  assertAffected("core source edit", sourceEdit, ["cli:check", "core:check"]);
+  if (!sourceEdit["core:check"].some((r) => r.kind === "input-file")) {
+    throw new Error(`core:check should be affected by its own input file: ${JSON.stringify(sourceEdit)}`);
+  }
+  writeFileSync(coreLib, coreSource);
+
+  const lockfile = join(wsDir, "Cargo.lock");
+  const lockSource = readFileSync(lockfile, "utf8");
+  writeFileSync(lockfile, `${lockSource}\n# touched\n`);
+  const lockEdit = explain();
+  assertAffected("Cargo.lock edit", lockEdit, ["cli:check", "core:check"]);
+  for (const reasons of Object.values(lockEdit)) {
+    if (!reasons.some((r) => r.kind === "input-file" && r.file === "Cargo.lock")) {
+      throw new Error(`Cargo.lock should be the input-file reason: ${JSON.stringify(lockEdit)}`);
+    }
+  }
+  writeFileSync(lockfile, lockSource);
+  console.log("generated-workspace: nx affected --explain reasons OK");
   console.log(`generated-workspace: PASS (Nx ${nxVersion})`);
 } catch (error) {
   console.error(String(error.message ?? error));

@@ -120,7 +120,7 @@ historical reference; full detail in
 | 10  | [wasm-napi](./modules/10-wasm-napi.aps.md)                                         | 6.10     | `napi`, `wasm-pack` executors and generators (Monodon-parity surface)                                      | In Progress (WN-001 Released 0.2.0; WN-002 Complete on main) | 03, 07       |
 | 11  | [nextest](./modules/11-nextest.aps.md)                                             | 6.11     | `cargo nextest` executor with profiles, partitions, archive-file                                           | Proposed                                                   | 03           |
 | 12  | [workspace-synthetic-project](./modules/12-workspace-synthetic-project.aps.md)     | 6.12     | Synthetic `rust-workspace` project for workspace-level targets                                             | In Progress (LIST-001 Ready — ISS-004 #5)                  | 02           |
-| 13  | [affected-refinement](./modules/13-affected-refinement.aps.md)                     | 6.13     | Lockfile / toolchain / manifest / feature-aware affected behaviour                                         | In Progress (AFFECTED-001 + WN-003 Ready — ISS-004 #4/#6)  | 02, 04       |
+| 13  | [affected-refinement](./modules/13-affected-refinement.aps.md)                     | 6.13     | Lockfile / toolchain / manifest / feature-aware affected behaviour                                         | In Progress (AFFECTED-001 Complete via D-014; WN-003 Ready) | 02, 04       |
 | 14  | [diagnostics](./modules/14-diagnostics.aps.md)                                     | 6.14     | Actionable error messages for cargo / toolchain / tool-missing failures                                    | In Progress (DIAG-001/002 + CACHE-OBS-001 Complete on main) | —            |
 | 15  | [monodon-migration](./modules/15-monodon-migration.aps.md)                         | 6.15     | `migrate-from-monodon` generator + compatibility aliases                                                   | Proposed                                                   | 03, 07       |
 | 16  | [adoption-and-docs](./modules/16-adoption-and-docs.aps.md)                         | 8.3, 8.4 | `create-nx-workspace` preset, docs site, examples, Nx Console schemas, v1.0 stable contract                | Proposed                                                   | most         |
@@ -344,3 +344,11 @@ items only ship when a real consumer ask promotes them.
   Nx LTS (expected ~2027-04), at which point the alias and the 22 job drop in
   a minor. Widening the peer range is a **minor** bump (D-008). Tracked in
   module 17. _Accepted 2026-11-30 (owner-directed Nx 24 modernisation)._
+- **D-014:** AFFECTED-001 satisfied by Nx-native `nx affected --explain`
+  (2026-11-30). Nx 23+ attributes each affected task to the input file and
+  pattern that matched; because nxrust declares `rustSources` /
+  `rustWorkspace` / `^rustSources` explicitly, those reasons already name the
+  Cargo-level cause. nxrust documents it (`docs/recipes/explain-affected.md`)
+  and proves it in the generated-workspace job rather than shipping a
+  duplicate generator. The D-012 queue advances to **LIST-001**, then WN-003.
+  _Proposed 2026-11-30 — owner to confirm at next planning pass._

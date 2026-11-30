@@ -52,6 +52,12 @@
       "schema": "./dist/generators/cache-report/schema.json",
       "description": "Report the effective cache contract per inferred Rust target (read-only): inputs, outputs, env allowlist, and resolved target-dir (honours CARGO_TARGET_DIR).",
       "aliases": ["cache-info"]
+    },
+    "list": {
+      "factory": "./dist/generators/list/generator",
+      "schema": "./dist/generators/list/schema.json",
+      "description": "List the inferred Rust crates (read-only): project/cargo package names, kind, tags, nxrust targets, publishability, and crate dependencies. Pass --json for structured output.",
+      "aliases": ["ls", "crates"]
     }
   }
 }

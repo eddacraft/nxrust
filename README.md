@@ -113,6 +113,17 @@ Generated crates are added to the root `Cargo.toml` `[workspace.members]`
 (comments preserved via `@ltd/j-toml`) and get a minimal `project.json`
 pre-wired to the plugin's executors.
 
+Read-only workspace reports (safe in CI; they never edit files):
+
+```sh
+nx g @eddacraft/nxrust:list [project] [--json]          # inferred crates, targets, crate deps
+nx g @eddacraft/nxrust:cache-report [project] [--json]  # cache inputs/outputs/env per target
+nx g @eddacraft/nxrust:doctor                           # cross-language ^build test seams
+```
+
+To see why a crate is affected, use Nx's own `nx affected -t check --explain`
+(Nx 23+) — see [`docs/recipes/explain-affected.md`](./docs/recipes/explain-affected.md).
+
 ## Inferred targets
 
 Every Cargo workspace member is inferred as an Nx project with a default
@@ -160,8 +171,8 @@ This is what makes `nx affected -t test` correct across your Rust crates.
 
 ## Requirements
 
-- Node.js ≥ 20
-- Nx ≥ 22
+- Node.js ≥ 20 (Nx 23 and 24 need Node.js ≥ 22)
+- Nx 22.6.5+, 23 or 24
 - Cargo on `PATH`
 - A Cargo workspace at the Nx workspace root (or a single crate at root)
 

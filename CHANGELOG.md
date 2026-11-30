@@ -19,6 +19,18 @@
   projects until the plugin entry was added by hand. Existing string or
   `{ plugin, options }` registrations are left untouched; pass
   `--addPlugin=false` or set `NX_ADD_PLUGINS=false` to opt out.
+- New `@eddacraft/nxrust:list` generator (aliases `ls`, `crates`) — a
+  read-only listing of the inferred Rust crates: Nx project name and cargo
+  package name (they differ when another plugin renames a napi-rs binding),
+  binary/library kind, tags, nxrust targets, publishability, and crate-level
+  dependencies split into workspace crates, external cargo crates and other
+  Nx projects. Pass a project name to scope it, or `--json` for structured
+  output. Reads the project graph nxrust already inferred; makes no edits.
+  New generator → **minor** bump (D-008). Anvil's #5 upstream ask (LIST-001).
+- "Why is this crate affected?" is answered by Nx's native
+  `nx affected --explain` (Nx 23+), whose reasons are Cargo-accurate because
+  nxrust declares its affected inputs explicitly. New recipe:
+  `docs/recipes/explain-affected.md` (AFFECTED-001, Anvil's #4 ask).
 - Cargo/toolchain failures now surface as structured nxrust diagnostics
   (DIAG-002). A missing `cargo`, an uninstalled toolchain channel or target, a
   nightly-only invocation, or an unsafe `rust-toolchain` literal are classified

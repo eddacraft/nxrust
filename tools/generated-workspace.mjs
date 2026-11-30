@@ -13,7 +13,8 @@
 //   6. `nx affected --explain` attributes a crate edit and a Cargo.lock edit
 //      to the right crates (AFFECTED-001, Nx 23+)
 //   7. a crate that is also a JS package keeps the JS build/test targets and
-//      gets cargo-build / cargo-test (WN-003)
+//      gets cargo-build / cargo-test (WN-003); its cargo publish is ordered
+//      without pulling in the JS package's npm publish (D-WN6)
 //
 // Unlike tools/e2e-smoke.mjs (a committed, lockfile-frozen fixture), this proves
 // the plugin works in the workspace shape Nx itself generates today. It needs
@@ -245,7 +246,6 @@ try {
       {
         name: "@nxrust-gen/engine-js",
         version: "0.0.0",
-        private: true,
         scripts: { build: "node -e \"console.log('js build')\"", test: "node -e \"console.log('js test')\"" },
       },
       null,
@@ -315,6 +315,39 @@ try {
     throw new Error("the JS package's own test script did not run for nx run <binding>:test");
   }
   console.log("generated-workspace: JS-backed crate keeps JS build/test, cargo-* for cargo OK");
+
+  // D-WN6 publish ordering: a plain crate depending on a JS-backed crate
+  // must schedule that crate's *cargo* publish, never the JS package's npm
+  // nx-release-publish, and a --dryRun must reach every dependency publish.
+  // Only the task graph is computed (`--graph`); nothing is published.
+  const cliToml = readFileSync(cliManifest, "utf8");
+  writeFileSync(
+    cliManifest,
+    cliToml.replace('core = { path = "../core" }\n', 'core = { path = "../core" }\nengine_js = { path = "../engine-js" }\n'),
+  );
+  run("pnpm", nx("reset"));
+  if (executorOf("nx-release-publish") !== "@nx/js:release-publish") {
+    throw new Error(`expected the public JS package to own nx-release-publish: ${executorOf("nx-release-publish")}`);
+  }
+  const taskGraphFile = join(workRoot, "publish-task-graph.json");
+  run("pnpm", nx("run", "cli:nx-release-publish", "--dryRun", `--graph=${taskGraphFile}`));
+  const taskGraphJson = JSON.parse(readFileSync(taskGraphFile, "utf8"));
+  const taskGraph = taskGraphJson.tasks ?? taskGraphJson;
+  const taskIds = Object.keys(taskGraph.tasks).sort();
+  const expectedTasks = [
+    "@nxrust-gen/engine-js:cargo-release-publish",
+    "cli:nx-release-publish",
+    "core:nx-release-publish",
+  ];
+  if (JSON.stringify(taskIds) !== JSON.stringify(expectedTasks)) {
+    throw new Error(`publish task graph: expected ${JSON.stringify(expectedTasks)}, got ${JSON.stringify(taskIds)}`);
+  }
+  for (const [id, task] of Object.entries(taskGraph.tasks)) {
+    if (task.overrides?.dryRun !== true) {
+      throw new Error(`--dryRun was not forwarded to ${id}: ${JSON.stringify(task.overrides)}`);
+    }
+  }
+  console.log("generated-workspace: publish ordering is cargo-only and dry-run forwarded OK");
   console.log(`generated-workspace: PASS (Nx ${nxVersion})`);
 } catch (error) {
   console.error(String(error.message ?? error));

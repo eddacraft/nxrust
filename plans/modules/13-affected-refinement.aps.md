@@ -8,7 +8,7 @@ and toolchain changes.
 
 | ID       | Owner     | Status   |
 | -------- | --------- | -------- |
-| AFFECTED | eddacraft | In Progress (AFFECTED-001 + WN-003 Ready — ISS-004 #4/#6) |
+| AFFECTED | eddacraft | In Progress (AFFECTED-001 Complete via D-014; WN-003 Complete) |
 
 ## Purpose
 

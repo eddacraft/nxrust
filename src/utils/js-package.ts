@@ -1,3 +1,4 @@
+import { logger } from "@nx/devkit";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -30,15 +31,30 @@ interface NxPackageJsonHelpers {
  * Nx's workspace-glob matcher, loaded from the public `nx/src/plugins/package-json`
  * export (present on Nx 22, 23 and 24). `null` when unavailable.
  */
+function requireNxPackageJsonHelpers(workspaceRoot: string): Partial<NxPackageJsonHelpers> {
+  const specifier = "nx/src/plugins/package-json";
+  try {
+    // Prefer the workspace's own `nx` (the one actually inferring projects), so
+    // strict layouts (pnpm hoist=false, Yarn PnP) that hide it from the plugin
+    // still resolve it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require(require.resolve(specifier, { paths: [workspaceRoot] }));
+  } catch {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require(specifier);
+  }
+}
+
+let warnedMatcherUnavailable = false;
+
 function loadWorkspacesMatcher(workspaceRoot: string): WorkspacesMatcher | null {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const helpers = require("nx/src/plugins/package-json") as Partial<NxPackageJsonHelpers>;
+    const helpers = requireNxPackageJsonHelpers(workspaceRoot);
     if (
       typeof helpers.buildPackageJsonPatterns !== "function" ||
       typeof helpers.buildPackageJsonWorkspacesMatcher !== "function"
     ) {
-      return null;
+      throw new Error("nx package.json matcher API not found");
     }
     const readJson = (path: string): unknown => {
       try {
@@ -50,6 +66,14 @@ function loadWorkspacesMatcher(workspaceRoot: string): WorkspacesMatcher | null 
     const patterns = helpers.buildPackageJsonPatterns(workspaceRoot, readJson);
     return helpers.buildPackageJsonWorkspacesMatcher(patterns);
   } catch {
+    if (!warnedMatcherUnavailable) {
+      warnedMatcherUnavailable = true;
+      logger.warn(
+        "nxrust:js-package-detection-unavailable: could not load Nx's package.json workspace matcher; " +
+          "crates whose root is also a workspace JS package keep the standard build/test/lint names. " +
+          "Add a project.json next to the package.json, or set NX_INFER_ALL_PACKAGE_JSONS=true.",
+      );
+    }
     return null;
   }
 }

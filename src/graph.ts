@@ -160,17 +160,6 @@ function computeCached(
 }
 
 /**
- * Project-graph plugin: for every Cargo.toml in the workspace, materialise a
- * project with cargo-backed targets (build/check/clippy/fmt/test, plus `run`
- * for binary crates). Dependencies between workspace members and external
- * registry/git crates are published via `createDependencies`.
- *
- * `inferProjectConfig` sets `name: pkg.name`, but the final Nx name can differ
- * (a JS package sharing the root, or a project.json rename). `createDependencies`
- * maps cargo packages back to Nx projects through the `package` option every
- * inferred target pins, so edges survive the rename.
- */
-/**
  * Structural `createNodes` tuple types, declared here rather than imported so
  * the published `.d.ts` type-checks against every supported `@nx/devkit`:
  * Nx 22 only exports the `...V2` names, Nx 24 deprecates them in favour of
@@ -199,6 +188,17 @@ export type NxRustCreateNodes = readonly [
   ) => Promise<NxRustCreateNodesResult>,
 ];
 
+/**
+ * Project-graph plugin: for every Cargo.toml in the workspace, materialise a
+ * project with cargo-backed targets (build/check/clippy/fmt/test, plus `run`
+ * for binary crates). Dependencies between workspace members and external
+ * registry/git crates are published via `createDependencies`.
+ *
+ * `inferProjectConfig` sets `name: pkg.name`, but the final Nx name can differ
+ * (a JS package sharing the root, or a project.json rename). `createDependencies`
+ * maps cargo packages back to Nx projects through the `package` option every
+ * inferred target pins, so edges survive the rename.
+ */
 export const createNodes: NxRustCreateNodes = [
   CARGO_GLOB,
   async (configFilePaths, options, context) => {

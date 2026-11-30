@@ -759,6 +759,70 @@ describe("inferred default target set (TARGETS-001)", () => {
     expect(project.targets.test).not.toHaveProperty("dependsOn");
   });
 
+  describe("JS-backed crates (WN-003)", () => {
+    // A napi-rs / wasm crate whose root also holds a package.json is one Nx
+    // project shared with the JS tooling. nxrust must not claim the generic
+    // `build` / `test` / `lint` names there, or the cargo executors clobber the
+    // JS targets whenever nxrust is ordered after the JS plugins in nx.json.
+    async function markJsBacked(root: string) {
+      const fs = await import("node:fs");
+      (fs.existsSync as ReturnType<typeof vi.fn>).mockImplementation(
+        (path: string) => path === `/ws/${root}/package.json`,
+      );
+    }
+
+    it("emits cargo-build / cargo-test and no lint alias when the crate root has a package.json", async () => {
+      await markJsBacked("crates/foo");
+      const project = await inferProject(pkg({ name: "foo" }));
+
+      expect(project.targets.build).toBeUndefined();
+      expect(project.targets.test).toBeUndefined();
+      expect(project.targets.lint).toBeUndefined();
+      expect(project.targets["cargo-build"]?.executor).toBe("@eddacraft/nxrust:build");
+      expect(project.targets["cargo-test"]?.executor).toBe("@eddacraft/nxrust:test");
+      expect(project.targets["cargo-test"]?.options?.package).toBe("foo");
+      // Uncontested cargo targets keep their names.
+      expect(project.targets.check?.executor).toBe("@eddacraft/nxrust:check");
+      expect(project.targets.clippy?.executor).toBe("@eddacraft/nxrust:clippy");
+      expect(project.targets["fmt-check"]?.executor).toBe("@eddacraft/nxrust:fmt");
+    });
+
+    it("records the backing relationship in project metadata", async () => {
+      await markJsBacked("crates/foo");
+      const project = (await inferProject(pkg({ name: "foo" }))) as InferredProject & {
+        metadata?: Record<string, unknown>;
+      };
+
+      expect(project.metadata).toEqual({ nxrust: { cargoPackage: "foo", backsJsPackage: true } });
+    });
+
+    it("feeds metadata target tables through the canonical names", async () => {
+      await markJsBacked("crates/foo");
+      const project = await inferProject(
+        pkg({
+          name: "foo",
+          metadata: { nxrust: { targets: { test: { "all-features": true } } } },
+        }),
+      );
+
+      expect(project.targets["cargo-test"]?.options).toMatchObject({
+        "all-features": true,
+        package: "foo",
+      });
+    });
+
+    it("keeps the standard names for a plain crate", async () => {
+      const project = (await inferProject(pkg({ name: "foo" }))) as InferredProject & {
+        metadata?: Record<string, unknown>;
+      };
+
+      expect(project.targets.build).toBeDefined();
+      expect(project.targets.test).toBeDefined();
+      expect(project.targets["cargo-test"]).toBeUndefined();
+      expect(project.metadata).toBeUndefined();
+    });
+  });
+
   it("is deterministic: identical metadata yields identical projects, key order included", async () => {
     const first = await inferProject(binPkg());
     const { __resetGraphCacheForTests } = await load();

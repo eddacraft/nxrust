@@ -12,12 +12,14 @@
 //   5. the read-only `doctor` and `list` generators report the workspace
 //   6. `nx affected --explain` attributes a crate edit and a Cargo.lock edit
 //      to the right crates (AFFECTED-001, Nx 23+)
+//   7. a crate that is also a JS package keeps the JS build/test targets and
+//      gets cargo-build / cargo-test (WN-003)
 //
 // Unlike tools/e2e-smoke.mjs (a committed, lockfile-frozen fixture), this proves
 // the plugin works in the workspace shape Nx itself generates today. It needs
 // network access for `create-nx-workspace`.
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -75,6 +77,16 @@ function capture(command, args, cwd = wsDir) {
 }
 
 const nx = (...args) => ["exec", "nx", ...args];
+
+// Pull the JSON document out of Nx CLI output. The document starts on its own
+// line; Nx banners and ANSI escapes (`\x1b[...`) around it never start a line
+// with a bare bracket.
+function parseJsonBlock(output, open, close) {
+  const start = output.search(new RegExp(`^\\${open}`, "m"));
+  const end = output.lastIndexOf(close);
+  if (start === -1 || end < start) throw new Error(`no JSON found in output:\n${output}`);
+  return JSON.parse(output.slice(start, end + 1));
+}
 
 try {
   console.log(`generated-workspace: Nx ${nxVersion} in ${workRoot}`);
@@ -161,7 +173,7 @@ try {
 
   // LIST-001: the read-only crate listing reflects the generated crates.
   const listed = capture("pnpm", nx("g", "@eddacraft/nxrust:list", "--json"));
-  const crates = JSON.parse(listed.slice(listed.indexOf("["), listed.lastIndexOf("]") + 1));
+  const crates = parseJsonBlock(listed, "[", "]");
   const cli = crates.find((c) => c.project === "cli");
   const core = crates.find((c) => c.project === "core");
   if (
@@ -185,7 +197,7 @@ try {
 
   const explain = () => {
     const out = capture("pnpm", nx("affected", "-t", "check", "--explain=stdout"));
-    return JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1)).affected ?? {};
+    return parseJsonBlock(out, "{", "}").affected ?? {};
   };
   const assertAffected = (label, affected, expected) => {
     const got = Object.keys(affected).sort();
@@ -216,6 +228,68 @@ try {
   }
   writeFileSync(lockfile, lockSource);
   console.log("generated-workspace: nx affected --explain reasons OK");
+
+  // WN-003: a crate whose root is also a JS package (napi-rs layout) keeps
+  // the JS package's own build/test; nxrust's cargo targets move to cargo-*.
+  const bindingDir = join(wsDir, "crates", "engine-js");
+  mkdirSync(join(bindingDir, "src"), { recursive: true });
+  writeFileSync(
+    join(bindingDir, "Cargo.toml"),
+    '[package]\nname = "engine_js"\nversion = "0.1.0"\nedition = "2021"\npublish = false\n\n' +
+      '[dependencies]\ncore = { path = "../core" }\n',
+  );
+  writeFileSync(join(bindingDir, "src", "lib.rs"), "pub fn answer() -> u32 { 42 }\n");
+  writeFileSync(
+    join(bindingDir, "package.json"),
+    `${JSON.stringify(
+      {
+        name: "@nxrust-gen/engine-js",
+        version: "0.0.0",
+        private: true,
+        scripts: { build: "node -e \"console.log('js build')\"", test: "node -e \"console.log('js test')\"" },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  const rootManifest = join(wsDir, "Cargo.toml");
+  const rootToml = readFileSync(rootManifest, "utf8");
+  const membersAt = rootToml.indexOf("members = [");
+  if (membersAt === -1) throw new Error(`no workspace members array in:\n${rootToml}`);
+  const insertAt = membersAt + "members = [".length;
+  writeFileSync(
+    rootManifest,
+    `${rootToml.slice(0, insertAt)}\n\t'crates/engine-js',${rootToml.slice(insertAt)}`,
+  );
+  const pnpmWorkspace = join(wsDir, "pnpm-workspace.yaml");
+  const pnpmWorkspaceYaml = existsSync(pnpmWorkspace) ? readFileSync(pnpmWorkspace, "utf8") : "";
+  writeFileSync(
+    pnpmWorkspace,
+    pnpmWorkspaceYaml.includes("packages:")
+      ? pnpmWorkspaceYaml.replace("packages:", 'packages:\n  - "crates/engine-js"')
+      : `packages:\n  - "crates/engine-js"\n${pnpmWorkspaceYaml}`,
+  );
+  run("pnpm", nx("reset"));
+
+  const shownBinding = capture("pnpm", nx("show", "project", "@nxrust-gen/engine-js", "--json"));
+  const binding = parseJsonBlock(shownBinding, "{", "}");
+  const executorOf = (name) => binding.targets?.[name]?.executor;
+  if (
+    executorOf("cargo-test") !== "@eddacraft/nxrust:test" ||
+    executorOf("cargo-build") !== "@eddacraft/nxrust:build" ||
+    executorOf("test")?.startsWith("@eddacraft/nxrust:") ||
+    executorOf("build")?.startsWith("@eddacraft/nxrust:") ||
+    binding.metadata?.nxrust?.backsJsPackage !== true
+  ) {
+    throw new Error(`JS-backed crate targets are wrong: ${JSON.stringify(binding.targets)}`);
+  }
+  run("pnpm", nx("run", "@nxrust-gen/engine-js:cargo-test", "--output-style=static"));
+  const testRun = capture("pnpm", nx("run", "@nxrust-gen/engine-js:test", "--output-style=static"));
+  if (!testRun.includes("js test")) {
+    process.stdout.write(testRun);
+    throw new Error("the JS package's own test script did not run for nx run <binding>:test");
+  }
+  console.log("generated-workspace: JS-backed crate keeps JS build/test, cargo-* for cargo OK");
   console.log(`generated-workspace: PASS (Nx ${nxVersion})`);
 } catch (error) {
   console.error(String(error.message ?? error));

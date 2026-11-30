@@ -31,6 +31,16 @@
   `nx affected --explain` (Nx 23+), whose reasons are Cargo-accurate because
   nxrust declares its affected inputs explicitly. New recipe:
   `docs/recipes/explain-affected.md` (AFFECTED-001, Anvil's #4 ask).
+- **Fix: crates that back a JS package no longer hijack its `build` / `test` /
+  `lint` targets** (WN-003, Anvil's #6 ask). When a crate root also holds a
+  `package.json` (napi-rs / wasm-pack layout), Nx merges both into one
+  project; with nxrust ordered after the JS plugins in `nx.json`, `nx test
+  <binding>` ran `cargo test` instead of the package's own test. nxrust now
+  emits `cargo-build` / `cargo-test` there, drops the `lint` alias, and tags
+  the project `metadata.nxrust.backsJsPackage`, which `list` reports.
+  Target-name change for those crates only → **minor** bump (D-008). If you
+  invoked `nx build`/`nx test` on such a crate to run cargo, use
+  `cargo-build`/`cargo-test` (or map them explicitly in `project.json`).
 - Cargo/toolchain failures now surface as structured nxrust diagnostics
   (DIAG-002). A missing `cargo`, an uninstalled toolchain channel or target, a
   nightly-only invocation, or an unsafe `rust-toolchain` literal are classified

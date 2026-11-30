@@ -43,7 +43,8 @@ export function formatList(crates: CrateListEntry[]): string[] {
   const lines = [`[nxrust] list: ${crates.length} Rust crate(s)`];
   for (const crate of crates) {
     const pkg = crate.cargoPackage === crate.project ? "" : ` [cargo: ${crate.cargoPackage}]`;
-    lines.push(`  ${crate.project}${pkg} (${crate.kind}) ${crate.root}`);
+    const backing = crate.backsJsPackage ? ", backs JS package" : "";
+    lines.push(`  ${crate.project}${pkg} (${crate.kind}${backing}) ${crate.root}`);
     lines.push(`    targets: ${list(crate.targets)}`);
     if (crate.tags.length > 0) lines.push(`    tags: ${crate.tags.join(", ")}`);
     lines.push(`    publishable: ${crate.publishable ? "yes" : "no"}`);

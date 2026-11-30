@@ -162,9 +162,13 @@ Promote individual Work Items to Ready when:
 
 ### WN-003 — First-class "Rust crate backing a JS package" + NAPI test defect (ISS-004 #6)
 
-- **Status:** Ready (promoted 2026-06-21 under D-012 — Anvil's #6 upstream ask;
-  not yet built. Spans modules 10/13; investigate alongside the WN-002 seam work.
-  Reconciled 2026-08-10.)
+- **Status:** Complete on `feat/nx24-modernization` (2026-11-30, D-WN5) —
+  JS-backed crates (package.json at the crate root) emit `cargo-build` /
+  `cargo-test`, drop the `lint` alias, and carry
+  `metadata.nxrust.backsJsPackage`; `list` reports it. Proven by unit tests and
+  the generated-workspace job (JS `test` script runs for `<binding>:test`).
+  Residual: `nx-release-publish` collision on publishable JS-backed crates →
+  module 08. _Was: Ready (promoted 2026-06-21 under D-012)._
 - **Dependencies:** LIST-001 (D-012 queue order after AFFECTED-001 and LIST-001)
 - **Intent:** Model a Rust crate that backs a JS package as a first-class
   relationship, and fix the inference **defect** Anvil's audit found: a NAPI

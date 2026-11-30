@@ -283,6 +283,18 @@ original 02-monodon-parity module before refactor._
   _Accepted 2026-05-20 (consumer-driven, per D-007). Lifted to
   index-level [D-009](../index.aps.md#decisions) on 2026-05-20 so the
   rule binds future cross-language generators outside this module._
+- **D-WN5:** A crate whose root also holds a `package.json` (napi-rs /
+  wasm-pack layout) is a **JS-backed crate**. Nx merges it with the JS
+  package into one project, and the JS tooling owns the contested names
+  there: nxrust emits its cargo targets as `cargo-build` / `cargo-test`,
+  drops the `lint` alias (`clippy` stays), keeps every uncontested name
+  (`check`, `clippy`, `fmt`, `fmt-check`, `run`), and records
+  `metadata.nxrust = { cargoPackage, backsJsPackage: true }` on the project.
+  Metadata target tables stay keyed by canonical names (`targets.test` drives
+  `cargo-test`). A `project.json` can still map `test` to
+  `@eddacraft/nxrust:test` explicitly. `nx-release-publish` is unchanged and
+  left to module 08. Graph-shape change → minor (D-008). Fixes the WN-003
+  defect (Anvil ISS-004 #6). _Accepted 2026-11-30._
 
 ## Open Questions
 

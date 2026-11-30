@@ -81,7 +81,18 @@ describe("collectCrateList", () => {
   it("surfaces the cargo package name when Nx renamed the project (napi-rs binding)", () => {
     const list = collectCrateList(graph([crate("@scope/engine-node", { pkg: "engine_node" })]));
 
-    expect(list[0]).toMatchObject({ project: "@scope/engine-node", cargoPackage: "engine_node" });
+    expect(list[0]).toMatchObject({
+      project: "@scope/engine-node",
+      cargoPackage: "engine_node",
+      backsJsPackage: false,
+    });
+  });
+
+  it("flags crates that back a JS package (WN-003 project metadata)", () => {
+    const node = crate("@scope/engine-node", { pkg: "engine_node" });
+    node.data.metadata = { nxrust: { cargoPackage: "engine_node", backsJsPackage: true } } as never;
+
+    expect(collectCrateList(graph([node]))[0].backsJsPackage).toBe(true);
   });
 
   it("splits workspace crate dependencies from external cargo dependencies", () => {

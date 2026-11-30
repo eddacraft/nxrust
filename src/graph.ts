@@ -12,7 +12,7 @@ import {
   type ProjectGraphExternalNode,
   type RawProjectGraphDependency,
 } from "@nx/devkit";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { CargoMetadata, CargoPackage } from "./models/cargo-metadata";
 import { cargoMetadata, isExternal } from "./utils/cargo";
@@ -341,20 +341,30 @@ function inferProjectConfig(
     return { resolvedToolchain: effective ?? baseToolchain };
   }
 
+  // A crate whose root also holds a package.json backs a JS package
+  // (napi-rs / wasm-pack layout): Nx merges both into one project, and the JS
+  // tooling owns `build`, `test` and `lint` there. Emitting the cargo
+  // executors under those names would clobber the JS targets whenever nxrust
+  // sits after the JS plugins in nx.json (WN-003 / D-WN5), so the contested
+  // targets move to `cargo-*` names and the `lint` alias is dropped (`clippy`
+  // stays). Metadata target tables stay keyed by the canonical names.
+  const jsBacked = existsSync(join(workspaceRoot, root, "package.json"));
+  const contested = (name: "build" | "test") => (jsBacked ? `cargo-${name}` : name);
+
   const targets: ProjectConfiguration["targets"] = {
-    build: buildTargetConfig(optsFor("build"), cacheFor("build"), buildOutputs),
+    [contested("build")]: buildTargetConfig(optsFor("build"), cacheFor("build"), buildOutputs),
     check: checkTargetConfig(optsFor("check"), cacheFor("check")),
     clippy: clippyTargetConfig(optsFor("clippy"), cacheFor("clippy")),
     // `lint` is an exact alias of `clippy` (D-T4) so ecosystem-wide
     // invocations like `nx run-many -t lint` include Rust crates alongside
     // JS projects. `clippy` stays the canonical name; its metadata table
     // drives both targets so the alias never diverges.
-    lint: clippyTargetConfig(optsFor("clippy"), cacheFor("clippy")),
+    ...(jsBacked ? {} : { lint: clippyTargetConfig(optsFor("clippy"), cacheFor("clippy")) }),
     // `fmt` rewrites files (uncached); `fmt-check` is the lint mode that
     // caches safely because its output is just an exit status.
     fmt: fmtTargetConfig(optsFor("fmt")),
     "fmt-check": fmtCheckTargetConfig(optsFor("fmt-check"), cacheFor("fmt-check")),
-    test: testTargetConfig(optsFor("test"), cacheFor("test")),
+    [contested("test")]: testTargetConfig(optsFor("test"), cacheFor("test")),
   };
 
   if (hasBin) {
@@ -380,6 +390,9 @@ function inferProjectConfig(
     // without the metadata key keep emitting an untagged config and Nx's
     // project.json merge is untouched.
     ...(tags ? { tags } : {}),
+    // Record the backing relationship so later tooling (`list`, seam and
+    // affected work) can reason about it without re-probing the filesystem.
+    ...(jsBacked ? { metadata: { nxrust: { cargoPackage: pkg.name, backsJsPackage: true } } } : {}),
     targets,
   };
 }

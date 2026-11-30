@@ -58,21 +58,21 @@
   Before, the outcome depended on plugin order and package privacy — a public
   JS package silently dropped the cargo publish, and a private one made
   `nx release publish` push the binding crate to crates.io (D-WN6).
-- **Fix: cargo publish targets only ever pull in cargo publishes, and forward
-  `--dryRun`.** `nx-release-publish` / `cargo-release-publish` now depend on
-  the cargo publish of exactly their in-workspace cargo dependencies —
-  `nx-release-publish` of plain crates, `cargo-release-publish` of JS-backed
-  ones, each named explicitly — and forward CLI params to them. Previously
-  `^nx-release-publish` followed every Nx graph edge, so it could schedule an
-  npm publish of a JS-backed dependency (or of a JS-backed crate's
-  package.json dependencies), and `nx run <crate>:nx-release-publish --dryRun`
-  ran its dependency publishes **without** `--dryRun` (live). This affected
-  direct invocations since 0.1; `nx release publish` itself passes
-  `--dry-run` to every task in its initial set. The release-publish executor
-  now also rejects a `package` option that differs from the target's pinned
-  crate, so a forwarded `--package` cannot retarget dependency publishes.
-  `dependsOn` of the publish targets changes shape (explicit project lists,
-  `params: "forward"`) → **minor** bump (D-008).
+- **Fix: a dry run can no longer publish anything, and cargo publishes never
+  pull in an npm publish.** `nx-release-publish` / `cargo-release-publish` now
+  depend on the cargo publish of exactly their in-workspace cargo dependencies
+  (named by cargo package; Nx resolves renames, including `package.json#nx.name`)
+  and forward CLI params to them. The release-publish executor also treats the
+  whole run as a dry run when `NX_DRY_RUN=true` or any task in it was asked
+  for `--dryRun`, which covers publish tasks reached through targets nxrust
+  doesn't own (e.g. `@nx/js`'s npm publish following `^nx-release-publish`
+  into a crate), and rejects a `package` override that differs from the crate
+  pinned in the target or its active configuration. Previously
+  `nx run <crate>:nx-release-publish --dryRun` ran its dependency publishes
+  live (since 0.1) and could schedule an npm publish of a JS-backed
+  dependency. Verified with real Nx publish tasks against recording
+  cargo/npm/pnpm shims on Nx 22, 23 and 24 (`pnpm e2e:publish`). `dependsOn`
+  of the publish targets changes shape → **minor** bump (D-008).
   Cargo dependency edges now resolve through the pinned cargo package name,
   so a crate whose Nx project carries a different name (JS package name or a
   `project.json` rename) keeps its graph edges.

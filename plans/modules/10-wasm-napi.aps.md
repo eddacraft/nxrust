@@ -304,19 +304,26 @@ original 02-monodon-parity module before refactor._
   a publishable crate's cargo publish is emitted as `cargo-release-publish`
   (same executor and options), never under the release name. Every cargo
   publish target orders only *cargo* publishes of its in-workspace
-  normal/build deps, named explicitly (never `dependencies: true`, because a
-  JS-backed project's Nx deps include its package.json workspace deps, whose
-  `nx-release-publish` is npm): plain upstream crates via
-  `{ target: "nx-release-publish", projects: [cargo names] }` (Nx
-  substitutes project.json renames), JS-backed upstream crates via
-  `{ target: "cargo-release-publish", projects: [merged JS project names] }`.
-  All entries use `params: "forward"`, so a `--dryRun` reaches every
-  dependency publish; the release-publish executor rejects a forwarded
-  `--package` that differs from a target's pinned crate. Observed before on
-  Nx 24.1.0 (`nx run cli:nx-release-publish --dryRun --graph`, no publish):
-  `^nx-release-publish` scheduled the binding's `@nx/js` npm publish and its
-  package.json dep's npm publish, and gave dependency publishes no `dryRun`
-  (a live cargo + npm publish during a "dry run"). Observed before (Nx 24.1.0, temp workspace): with a
+  normal/build deps, named explicitly by **cargo package name** (never
+  `dependencies: true`, because a JS-backed project's Nx deps include its
+  package.json workspace deps, whose `nx-release-publish` is npm): plain
+  upstream crates via `{ target: "nx-release-publish", projects: [...] }`,
+  JS-backed upstream crates via `{ target: "cargo-release-publish",
+  projects: [...] }`. nxrust's createNodes names each crate project after
+  its cargo package, so Nx's project-name substitution rewrites these to the
+  final names (project.json `name`, JS package `name`, `package.json#nx.name`).
+  All entries use `params: "forward"`. The release-publish executor adds a
+  **dry-run interlock** — if `NX_DRY_RUN=true` (set by `nx release publish
+  --dry-run`) or any task in the run has a `dryRun` override, it runs
+  `cargo publish --dry-run` — which also covers publish tasks scheduled by
+  targets nxrust does not own (`@nx/js`'s npm publish following its own
+  `^nx-release-publish` into a crate). It rejects a `package` override that
+  differs from the crate pinned in the target's options or active
+  configuration. Proven by `pnpm e2e:publish`: real Nx publish tasks with
+  recording cargo/npm/pnpm shims (registry writes never forwarded) on Nx
+  22.7.12/Node 20.19.0, 23.3.3/22.12.0 and 24.1.0/22.12.0+26; against the
+  pre-fix head `189654d` the same harness records a live `cargo publish -p
+  core` during `--dryRun` and an npm publish reached from a cargo publish. Observed before (Nx 24.1.0, temp workspace): with a
   public JS package, `@nx/js:release-publish` silently replaced cargo
   publish; with a private JS package, `nx release publish` would have run
   `cargo publish` for the binding crate. Nx allows one executor per target

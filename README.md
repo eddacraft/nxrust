@@ -71,6 +71,7 @@ Node 20.19 workspace must stay on Nx 22, and Nx 23/24 need Node 22.12+.
 | e2e smoke on the declared floors (CI `node-floor`)       | 22.7.12                     | 20.19.0                          | stable                            |
 |                                                          | 22.7.12, 23.3.3, 24.1.0     | 22.12.0                          | stable                            |
 | Fresh `create-nx-workspace` (CI `generated-workspace`)   | 24.1.0                      | 24.x                             | stable + clippy/rustfmt           |
+| Intercepted dry-run publishes (CI `publish-dry-run`)     | 22.7.12, 23.3.3, 24.1.0     | 20.19.0, 22.12.0, 24.x           | stable                            |
 | Local verification of this release                       | 22.7.12, 23.3.3, 24.1.0     | 26.13.1, 22.12.0, 20.19.0 (Nx 22) | 1.100.0                          |
 
 Node 26 is exercised locally only. The floor jobs build nxrust on Node 24 and
@@ -188,10 +189,12 @@ package also owns `nx-release-publish` (so `nx release publish` publishes the
 npm package); a publishable crate's `cargo publish` is the explicit
 `cargo-release-publish` target instead, and never runs as part of
 `nx release` for such a crate. Cargo publish targets order only the cargo
-publishes of their in-workspace cargo dependencies, named explicitly (a
-JS-backed dependency via its `cargo-release-publish`, never an npm publish),
-and forward `--dryRun` and other CLI params to them; a `--package` override
-that differs from a target's crate is rejected. Cargo
+publishes of their in-workspace cargo dependencies (a JS-backed dependency via
+its `cargo-release-publish`, never an npm publish) and forward `--dryRun` and
+other CLI params to them. Any nxrust cargo publish inside a run that is a dry
+run anywhere (`--dryRun` on any task, or `NX_DRY_RUN=true` from
+`nx release publish --dry-run`) runs `cargo publish --dry-run`; a `--package`
+override that differs from a target's crate is rejected. Cargo
 dependency edges follow the crate even though the project carries the JS
 package name. Metadata target tables keep their canonical names
 (`targets.test` configures `cargo-test`). A single crate at the workspace

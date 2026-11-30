@@ -13,16 +13,9 @@ vi.mock("./utils/cargo", async () => {
 
 // Which crate roots count as JS packages (D-WN5) is decided by a detector that
 // reads the real package-manager workspace config; drive it from a set here.
-const { jsPackageRoots, unnamedJsRoots } = vi.hoisted(() => ({
-  jsPackageRoots: new Set<string>(),
-  unnamedJsRoots: new Set<string>(),
-}));
+const { jsPackageRoots } = vi.hoisted(() => ({ jsPackageRoots: new Set<string>() }));
 vi.mock("./utils/js-package", () => ({
   createJsPackageDetector: () => (root: string) => jsPackageRoots.has(root),
-  // The merged JS project's Nx name; `crates/<dir>` → `@js/<dir>`, except
-  // roots listed as unnamed.
-  readJsProjectName: (_ws: string, root: string) =>
-    unnamedJsRoots.has(root) ? undefined : `@js/${root.split("/").pop()}`,
 }));
 
 // Mock `node:fs` statSync so cache-fingerprint tests can drive mtime values
@@ -65,7 +58,6 @@ async function setStatMtimes(mtimes: Record<string, number | "missing">) {
 // module-level fs mocks to their factory behaviour before every test.
 beforeEach(async () => {
   jsPackageRoots.clear();
-  unnamedJsRoots.clear();
   const fs = await import("node:fs");
   (fs.existsSync as ReturnType<typeof vi.fn>).mockImplementation(() => false);
   (fs.readFileSync as ReturnType<typeof vi.fn>).mockReset();
@@ -916,7 +908,7 @@ describe("inferred default target set (TARGETS-001)", () => {
         expect(dependsOn.some((entry) => entry.dependencies === true)).toBe(false);
       });
 
-      it("JS-backed crate depending on a JS-backed crate cargo-publishes it by its Nx name, never npm-publishes it", async () => {
+      it("JS-backed crate depending on a JS-backed crate cargo-publishes it, never npm-publishes it", async () => {
         await markJsBacked("crates/foo");
         await markJsBacked("crates/binding");
         const project = await inferProject(
@@ -929,8 +921,9 @@ describe("inferred default target set (TARGETS-001)", () => {
         expect(project.targets["cargo-release-publish"]?.dependsOn).toEqual([
           // Plain upstream crates by cargo name: their nx-release-publish is cargo publish.
           { target: "nx-release-publish", projects: ["core"], params: "forward" },
-          // JS-backed upstream by its merged JS project name: only its cargo publish.
-          { target: "cargo-release-publish", projects: ["@js/binding"], params: "forward" },
+          // JS-backed upstream by cargo name (Nx substitutes the merged JS
+          // project's final name): only its cargo publish.
+          { target: "cargo-release-publish", projects: ["binding"], params: "forward" },
         ]);
       });
 
@@ -939,23 +932,10 @@ describe("inferred default target set (TARGETS-001)", () => {
         const project = await inferProject(pkg({ name: "foo", dependencies: [pathDep("binding")] }));
 
         expect(project.targets["nx-release-publish"]?.dependsOn).toEqual([
-          { target: "cargo-release-publish", projects: ["@js/binding"], params: "forward" },
+          { target: "cargo-release-publish", projects: ["binding"], params: "forward" },
         ]);
       });
 
-      it("warns and leaves out a JS-backed dependency whose Nx name can't be resolved", async () => {
-        await markJsBacked("crates/binding");
-        unnamedJsRoots.add("crates/binding");
-        const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
-        const project = await inferProject(
-          pkg({ name: "foo", dependencies: [pathDep("core"), pathDep("binding")] }),
-        );
-
-        expect(project.targets["nx-release-publish"]?.dependsOn).toEqual([
-          { target: "nx-release-publish", projects: ["core"], params: "forward" },
-        ]);
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining("nxrust:publish-order-unresolved"));
-      });
     });
 
     it("emits no cargo publish target at all for a private JS-backed crate", async () => {

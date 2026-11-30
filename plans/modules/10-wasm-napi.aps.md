@@ -323,7 +323,17 @@ original 02-monodon-parity module before refactor._
   recording cargo/npm/pnpm shims (registry writes never forwarded) on Nx
   22.7.12/Node 20.19.0, 23.3.3/22.12.0 and 24.1.0/22.12.0+26; against the
   pre-fix head `189654d` the same harness records a live `cargo publish -p
-  core` during `--dryRun` and an npm publish reached from a cargo publish. Observed before (Nx 24.1.0, temp workspace): with a
+  core` during `--dryRun` and an npm publish reached from a cargo publish.
+  **Guarantee boundary:** nxrust guarantees its cargo publishes only. A
+  direct `nx run <js-package>:nx-release-publish --dryRun` still publishes the
+  package's upstream npm dependencies live (`@nx/js` doesn't forward
+  `--dryRun` along its own `^nx-release-publish`); the harness exposes this
+  (scenario S2, with npm metadata answered locally by a registry stub) and
+  proves the supported mixed entrypoints — `nx release publish --dry-run`
+  over JS release groups (S6) and `NX_DRY_RUN=true` (S5) — keep every cargo
+  and npm publish dry. Fixing the `@nx/js` edge is out of nxrust's control;
+  candidate upstream follow-up: `params: "forward"` on `@nx/js`'s inferred
+  `nx-release-publish` dependsOn. Observed before (Nx 24.1.0, temp workspace): with a
   public JS package, `@nx/js:release-publish` silently replaced cargo
   publish; with a private JS package, `nx release publish` would have run
   `cargo publish` for the binding crate. Nx allows one executor per target

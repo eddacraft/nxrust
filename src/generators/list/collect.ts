@@ -18,7 +18,7 @@ export interface CrateListEntry {
   /** Cargo package name (`cargo -p <name>`), read from the pinned `package` option. */
   cargoPackage: string;
   root: string;
-  /** `binary` when the crate has a `bin` target (Nx `application`), otherwise `library`. */
+  /** `binary` when the crate has a `bin` target (nxrust infers `run`), otherwise `library`. */
   kind: "binary" | "library";
   tags: string[];
   /** nxrust-executor targets, alphabetised. */
@@ -34,12 +34,12 @@ export interface CrateListEntry {
   workspaceDependencies: string[];
   /** External cargo crates (registry/git) this crate depends on directly. */
   externalDependencies: string[];
-  /** Non-Rust Nx projects this crate depends on (e.g. via implicit dependencies). */
+  /** Other graph dependencies: non-Rust Nx projects and non-cargo (e.g. npm) packages. */
   otherDependencies: string[];
 }
 
 export interface CollectCrateListOptions {
-  /** Restrict the listing to a single project by name. */
+  /** Restrict the listing to one crate, by Nx project name or cargo package name. */
   project?: string;
 }
 
@@ -52,7 +52,6 @@ export function collectCrateList(
   const entries: CrateListEntry[] = [];
 
   for (const [name, node] of Object.entries(graph.nodes)) {
-    if (options.project && name !== options.project) continue;
     if (!isRustProject(node)) continue;
 
     const targets = node.data?.targets ?? {};
@@ -63,6 +62,8 @@ export function collectCrateList(
       rustTargets
         .map((target) => (targets[target]?.options as { package?: unknown } | undefined)?.package)
         .find((pkg): pkg is string => typeof pkg === "string") ?? name;
+    // `--project` accepts either the Nx project name or the cargo package name.
+    if (options.project && name !== options.project && cargoPackage !== options.project) continue;
 
     const workspaceDependencies: string[] = [];
     const externalDependencies: string[] = [];
@@ -70,6 +71,12 @@ export function collectCrateList(
     for (const dep of graph.dependencies?.[name] ?? []) {
       const external = graph.externalNodes?.[dep.target];
       if (external) {
+        // A JS-backed crate (D-WN5) also carries the JS package's npm edges;
+        // only cargo nodes are crates.
+        if ((external.type as string) !== "cargo") {
+          otherDependencies.push(dep.target);
+          continue;
+        }
         const pkg = (external.data as { packageName?: string } | undefined)?.packageName;
         externalDependencies.push(
           pkg ?? dep.target.replace(new RegExp(`^${CARGO_EXTERNAL_PREFIX}`), ""),
@@ -85,7 +92,9 @@ export function collectCrateList(
       project: name,
       cargoPackage,
       root: node.data?.root ?? "",
-      kind: node.data?.projectType === "application" || targets.run ? "binary" : "library",
+      // nxrust infers `run` only for crates with a bin target; a merged JS
+      // package's `run` script or projectType must not decide the crate kind.
+      kind: isNxRustTarget(targets.run) ? "binary" : "library",
       tags: [...(node.data?.tags ?? [])],
       targets: rustTargets,
       publishable: isNxRustTarget(targets["nx-release-publish"]),

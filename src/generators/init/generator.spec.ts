@@ -148,6 +148,15 @@ describe("initGenerator plugin registration", () => {
     expect(readPlugins(tree)).toBeUndefined();
   });
 
+  it("honours nx.json useInferencePlugins: false when addPlugin is not passed", async () => {
+    const tree = createTree();
+    tree.write("nx.json", JSON.stringify({ useInferencePlugins: false }));
+
+    await initGenerator(tree, { skipFormat: true });
+
+    expect(readPlugins(tree)).toBeUndefined();
+  });
+
   it("honours NX_ADD_PLUGINS=false when addPlugin is not passed", async () => {
     const tree = createTree();
     tree.write("nx.json", JSON.stringify({}));

@@ -7,7 +7,7 @@
   "properties": {
     "project": {
       "type": "string",
-      "description": "Restrict the listing to a single project by name.",
+      "description": "Restrict the listing to one crate, by Nx project name or cargo package name.",
       "$default": {
         "$source": "argv",
         "index": 0

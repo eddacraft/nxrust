@@ -95,8 +95,14 @@ try {
 }
 const nxVersionOutput = capture("pnpm", ["exec", "nx", "--version"], { cwd: fixtureDir });
 console.log(`e2e: running against ${nxVersionOutput.trim().split("\n").join(" | ")}`);
-if (nxVersionOverride && !nxVersionOutput.includes(nxVersionOverride)) {
-  throw new Error(`expected Nx ${nxVersionOverride} in fixture, got: ${nxVersionOutput}`);
+// Assert the fixture-local Nx exactly (not the "Global:" line, not a prefix),
+// both for an override and for the locked default, so a leftover override in
+// node_modules can never pass as the locked version.
+const expectedNx =
+  nxVersionOverride || JSON.parse(fixturePackageBeforeTarballInstall.toString()).devDependencies.nx;
+const localNx = nxVersionOutput.match(/Local:\s+v(\S+)/)?.[1];
+if (localNx !== expectedNx) {
+  throw new Error(`expected fixture-local Nx ${expectedNx}, got ${localNx ?? "none"}:\n${nxVersionOutput}`);
 }
 
 // Mirror a real install: `nx add @eddacraft/nxrust` runs the init generator,

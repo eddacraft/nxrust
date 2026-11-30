@@ -283,6 +283,27 @@ try {
   ) {
     throw new Error(`JS-backed crate targets are wrong: ${JSON.stringify(binding.targets)}`);
   }
+  // The binding is named after its JS package, yet its cargo path dependency
+  // on `core` must still be a graph edge (so `^rustSources` and affected work).
+  const graphWithBinding = join(workRoot, "graph-binding.json");
+  run("pnpm", nx("graph", `--file=${graphWithBinding}`));
+  const bindingDeps =
+    JSON.parse(readFileSync(graphWithBinding, "utf8")).graph.dependencies["@nxrust-gen/engine-js"] ?? [];
+  if (!bindingDeps.some((dep) => dep.target === "core")) {
+    throw new Error(`expected @nxrust-gen/engine-js -> core edge, got ${JSON.stringify(bindingDeps)}`);
+  }
+  const listedBinding = parseJsonBlock(
+    capture("pnpm", nx("g", "@eddacraft/nxrust:list", "engine_js", "--json")),
+    "[",
+    "]",
+  );
+  if (
+    listedBinding.length !== 1 ||
+    listedBinding[0].backsJsPackage !== true ||
+    JSON.stringify(listedBinding[0].workspaceDependencies) !== JSON.stringify(["core"])
+  ) {
+    throw new Error(`unexpected list output for engine_js: ${JSON.stringify(listedBinding)}`);
+  }
   run("pnpm", nx("run", "@nxrust-gen/engine-js:cargo-test", "--output-style=static"));
   const testRun = capture("pnpm", nx("run", "@nxrust-gen/engine-js:test", "--output-style=static"));
   if (!testRun.includes("js test")) {

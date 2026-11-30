@@ -13,7 +13,8 @@ export interface InitGeneratorSchema {
   skipFormat?: boolean;
   /**
    * Register `@eddacraft/nxrust` in `nx.json#plugins` so crates are inferred.
-   * Defaults to true, unless `NX_ADD_PLUGINS=false` (Nx's own convention).
+   * Defaults to true, unless `NX_ADD_PLUGINS=false` or nx.json sets
+   * `useInferencePlugins: false` (Nx's own convention).
    */
   addPlugin?: boolean;
 }
@@ -57,7 +58,11 @@ export default async function initGenerator(
     logger.info("Created rust-toolchain.toml.");
   }
 
-  const addPlugin = options.addPlugin ?? process.env.NX_ADD_PLUGINS !== "false";
+  // Same default Nx itself uses for `nx add` / `nx init`: register inference
+  // plugins unless NX_ADD_PLUGINS=false or nx.json opts out of inference.
+  const addPlugin =
+    options.addPlugin ??
+    (process.env.NX_ADD_PLUGINS !== "false" && readNxJson(tree)?.useInferencePlugins !== false);
   updateNxJsonForRust(tree, { addPlugin });
 
   if (!options.skipFormat) {

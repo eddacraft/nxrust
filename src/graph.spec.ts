@@ -11,6 +11,13 @@ vi.mock("./utils/cargo", async () => {
   };
 });
 
+// Which crate roots count as JS packages (D-WN5) is decided by a detector that
+// reads the real package-manager workspace config; drive it from a set here.
+const { jsPackageRoots } = vi.hoisted(() => ({ jsPackageRoots: new Set<string>() }));
+vi.mock("./utils/js-package", () => ({
+  createJsPackageDetector: () => (root: string) => jsPackageRoots.has(root),
+}));
+
 // Mock `node:fs` statSync so cache-fingerprint tests can drive mtime values
 // without touching the real filesystem.
 vi.mock("node:fs", () => ({
@@ -50,6 +57,7 @@ async function setStatMtimes(mtimes: Record<string, number | "missing">) {
 // implementations mutated inside a test now leak into later tests. Reset the
 // module-level fs mocks to their factory behaviour before every test.
 beforeEach(async () => {
+  jsPackageRoots.clear();
   const fs = await import("node:fs");
   (fs.existsSync as ReturnType<typeof vi.fn>).mockImplementation(() => false);
   (fs.readFileSync as ReturnType<typeof vi.fn>).mockReset();
@@ -108,6 +116,79 @@ describe("createDependencies", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("maps cargo packages to renamed Nx projects through the pinned package option", async () => {
+    // A napi-rs binding: Nx names the project after the JS package, but the
+    // cargo edges must still attach to it in both directions (D-WN5).
+    await setMetadata(
+      md([
+        pkg({
+          name: "engine_js",
+          dependencies: [
+            {
+              name: "core",
+              req: "*",
+              path: "/ws/crates/core",
+              source: null,
+              optional: false,
+              uses_default_features: true,
+              features: [],
+              kind: null,
+            },
+          ],
+        }),
+        pkg({
+          name: "cli",
+          dependencies: [
+            {
+              name: "engine_js",
+              req: "*",
+              path: "/ws/crates/engine_js",
+              source: null,
+              optional: false,
+              uses_default_features: true,
+              features: [],
+              kind: null,
+            },
+          ],
+        }),
+        pkg({ name: "core" }),
+      ]),
+    );
+    const { createDependencies } = await load();
+    const pinned = (name: string) => ({
+      "cargo-test": { executor: "@eddacraft/nxrust:test", options: { package: name } },
+    });
+
+    const ctx: CreateDependenciesContext = {
+      workspaceRoot: ws,
+      projects: {
+        "@scope/engine-js": {
+          root: "crates/engine_js",
+          name: "@scope/engine-js",
+          targets: {
+            test: { executor: "nx:run-script", options: { script: "test" } },
+            ...pinned("engine_js"),
+          },
+        },
+        cli: { root: "crates/cli", name: "cli", targets: pinned("cli") },
+        core: { root: "crates/core", name: "core", targets: pinned("core") },
+      } as never,
+      externalNodes: {},
+      fileMap: { projectFileMap: {}, nonProjectFiles: [] },
+      filesToProcess: { projectFileMap: {}, nonProjectFiles: [] },
+      nxJsonConfiguration: {},
+    };
+
+    const edges = await createDependencies({}, ctx);
+    expect(edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: "@scope/engine-js", target: "core" }),
+        expect.objectContaining({ source: "cli", target: "@scope/engine-js" }),
+      ]),
+    );
+    expect(edges).toHaveLength(2);
   });
 
   it("emits a static edge between two workspace members with a path dep", async () => {
@@ -765,13 +846,10 @@ describe("inferred default target set (TARGETS-001)", () => {
     // `build` / `test` / `lint` names there, or the cargo executors clobber the
     // JS targets whenever nxrust is ordered after the JS plugins in nx.json.
     async function markJsBacked(root: string) {
-      const fs = await import("node:fs");
-      (fs.existsSync as ReturnType<typeof vi.fn>).mockImplementation(
-        (path: string) => path === `/ws/${root}/package.json`,
-      );
+      jsPackageRoots.add(root);
     }
 
-    it("emits cargo-build / cargo-test and no lint alias when the crate root has a package.json", async () => {
+    it("emits cargo-build / cargo-test and no lint alias when the crate root is a JS package", async () => {
       await markJsBacked("crates/foo");
       const project = await inferProject(pkg({ name: "foo" }));
 
@@ -809,6 +887,26 @@ describe("inferred default target set (TARGETS-001)", () => {
         "all-features": true,
         package: "foo",
       });
+    });
+
+    it("re-infers target names when a crate becomes a JS package (cache fingerprint)", async () => {
+      const first = await inferProject(pkg({ name: "foo" }));
+      expect(first.targets.test).toBeDefined();
+
+      // e.g. `napi new` adds crates/foo/package.json under a running daemon:
+      // no Cargo manifest changes, but the inferred names must still flip.
+      jsPackageRoots.add("crates/foo");
+      const { createNodes } = await import("./graph");
+      const fn = createNodes[1] as (
+        paths: readonly string[],
+        opts: unknown,
+        ctx: { workspaceRoot: string; nxJsonConfiguration: object },
+      ) => Promise<Array<[string, { projects: Record<string, InferredProject> }]>>;
+      const result = await fn(["crates/foo/Cargo.toml"], {}, { workspaceRoot: ws, nxJsonConfiguration: {} });
+      const second = result[0][1].projects["crates/foo"];
+
+      expect(second.targets.test).toBeUndefined();
+      expect(second.targets["cargo-test"]).toBeDefined();
     });
 
     it("keeps the standard names for a plain crate", async () => {

@@ -88,6 +88,29 @@ describe("collectCrateList", () => {
     });
   });
 
+  it("keeps npm edges of a JS-backed crate out of the external crate list", () => {
+    const g = graph([crate("@scope/engine-node", { pkg: "engine_node" })], {
+      "@scope/engine-node": ["cargo:napi", "npm:@napi-rs/cli"],
+    }, ["cargo:napi"]);
+    (g.externalNodes as Record<string, unknown>)["npm:@napi-rs/cli"] = {
+      name: "npm:@napi-rs/cli",
+      type: "npm",
+      data: { packageName: "@napi-rs/cli", version: "3.0.0" },
+    };
+
+    const [entry] = collectCrateList(g);
+    expect(entry.externalDependencies).toEqual(["napi"]);
+    expect(entry.otherDependencies).toEqual(["npm:@napi-rs/cli"]);
+  });
+
+  it("derives kind from nxrust's run target, not a merged JS run script", () => {
+    const node = crate("@scope/engine-node", { pkg: "engine_node" });
+    node.data.targets!.run = { executor: "nx:run-script", options: { script: "run" } };
+    node.data.projectType = "application";
+
+    expect(collectCrateList(graph([node]))[0].kind).toBe("library");
+  });
+
   it("flags crates that back a JS package (WN-003 project metadata)", () => {
     const node = crate("@scope/engine-node", { pkg: "engine_node" });
     node.data.metadata = { nxrust: { cargoPackage: "engine_node", backsJsPackage: true } } as never;
@@ -122,6 +145,10 @@ describe("collectCrateList", () => {
 
     expect(collectCrateList(g, { project: "engine" }).map((c) => c.project)).toEqual(["engine"]);
     expect(collectCrateList(g, { project: "missing" })).toEqual([]);
+    const renamed = graph([crate("@scope/engine-node", { pkg: "engine_node" })]);
+    expect(collectCrateList(renamed, { project: "engine_node" }).map((c) => c.project)).toEqual([
+      "@scope/engine-node",
+    ]);
     expect(collectCrateList(graph([jsProject("web")]))).toEqual([]);
   });
 });

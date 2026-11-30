@@ -3,7 +3,8 @@
 ## Unreleased
 
 - **Nx 23 and Nx 24 support.** The `@nx/devkit` peer range widens from
-  `^22.6.5` to `^22.6.5 || ^23.0.0 || ^24.0.0`, and nxrust is now developed
+  `^22.6.5` to `^22.6.5 || ^23.0.0 || ^24.0.0` (`nx` is now a declared peer
+  with the same range), and nxrust is now developed
   and tested against Nx 24.1.0 (the current stable major; 23 and 22 are in
   Nx LTS). The plugin exports the canonical `createNodes` hook that Nx 23+
   resolves, keeping `createNodesV2` as an alias of the same implementation for

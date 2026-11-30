@@ -140,6 +140,15 @@ target set — no `project.json` required for the canonical case:
 
 Every inferred target pins the cargo package name in its options, so the
 crate keeps working even when another plugin renames the Nx project.
+
+**Crates that back a JS package.** When a crate root also holds a
+`package.json` (the napi-rs / wasm-pack layout), Nx merges the crate and the
+JS package into one project and the JS tooling keeps `build`, `test` and
+`lint`. nxrust then emits its cargo targets as `cargo-build` and `cargo-test`
+(no `lint` alias; `clippy`, `check`, `fmt`, `fmt-check` keep their names) and
+marks the project with `metadata.nxrust.backsJsPackage: true`. Metadata
+target tables keep their canonical names (`targets.test` configures
+`cargo-test`).
 Targets declared in a `project.json` take precedence over inferred ones.
 
 Per-crate option defaults live in `Cargo.toml` — no `project.json` needed:

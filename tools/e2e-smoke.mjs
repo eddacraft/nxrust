@@ -172,7 +172,9 @@ try {
   const listed = capture("pnpm", ["exec", "nx", "g", "@eddacraft/nxrust:list", "--json"], {
     cwd: fixtureDir,
   });
-  const crates = JSON.parse(listed.slice(listed.indexOf("["), listed.lastIndexOf("]") + 1));
+  // The JSON array starts on its own line; ANSI escapes never start a line with "[".
+  const listStart = listed.search(/^\[/m);
+  const crates = JSON.parse(listed.slice(listStart, listed.lastIndexOf("]") + 1));
   const smoke = crates.find((c) => c.project === "smoke");
   if (!smoke || smoke.cargoPackage !== "smoke" || !smoke.targets.includes("check")) {
     throw new Error(`nxrust:list did not report the smoke crate; got ${JSON.stringify(crates)}`);

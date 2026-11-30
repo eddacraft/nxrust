@@ -51,7 +51,16 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const tarballName = `${pkg.name.replace("@", "").replace("/", "-")}-${pkg.version}.tgz`;
 const tarball = `../../.cache-matrix-pack/${tarballName}`;
 
-const childEnv = { ...process.env, NX_DAEMON: "false", CI: "true" };
+// Nx 24 shares the task cache per user across every checkout of a repository
+// (it lives outside the workspace), so deleting `.nx` no longer empties it and
+// a re-run would see "first-run" cache hits from an earlier run or another
+// worktree. Pin the cache inside the fixture so each run starts cold.
+const childEnv = {
+  ...process.env,
+  NX_DAEMON: "false",
+  CI: "true",
+  NX_CACHE_DIRECTORY: join(fixtureDir, ".nx", "cache"),
+};
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {

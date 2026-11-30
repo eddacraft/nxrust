@@ -25,6 +25,11 @@ export interface CrateListEntry {
   targets: string[];
   /** Whether `nx release publish` will publish it (crate is not `publish = false`). */
   publishable: boolean;
+  /**
+   * The crate root is also a JS package (napi-rs / wasm layout, WN-003): its
+   * cargo build/test targets are `cargo-build` / `cargo-test`.
+   */
+  backsJsPackage: boolean;
   /** Other workspace Rust crates this crate depends on. */
   workspaceDependencies: string[];
   /** External cargo crates (registry/git) this crate depends on directly. */
@@ -84,6 +89,9 @@ export function collectCrateList(
       tags: [...(node.data?.tags ?? [])],
       targets: rustTargets,
       publishable: isNxRustTarget(targets["nx-release-publish"]),
+      backsJsPackage:
+        (node.data?.metadata as { nxrust?: { backsJsPackage?: unknown } } | undefined)?.nxrust
+          ?.backsJsPackage === true,
       workspaceDependencies: unique(workspaceDependencies),
       externalDependencies: unique(externalDependencies),
       otherDependencies: unique(otherDependencies),

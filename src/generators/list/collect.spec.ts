@@ -111,6 +111,17 @@ describe("collectCrateList", () => {
     expect(collectCrateList(graph([node]))[0].kind).toBe("library");
   });
 
+  it("reports a JS-backed crate with cargo-release-publish as publishable (D-WN6)", () => {
+    const node = crate("@scope/engine-node", { pkg: "engine_node" });
+    node.data.targets!["cargo-release-publish"] = {
+      executor: "@eddacraft/nxrust:release-publish",
+      options: { package: "engine_node" },
+    };
+    node.data.targets!["nx-release-publish"] = { executor: "@nx/js:release-publish" };
+
+    expect(collectCrateList(graph([node]))[0].publishable).toBe(true);
+  });
+
   it("flags crates that back a JS package (WN-003 project metadata)", () => {
     const node = crate("@scope/engine-node", { pkg: "engine_node" });
     node.data.metadata = { nxrust: { cargoPackage: "engine_node", backsJsPackage: true } } as never;

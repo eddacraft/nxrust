@@ -94,6 +94,11 @@ try {
 }
 const nxVersionOutput = capture("pnpm", ["exec", "nx", "--version"], { cwd: fixtureDir });
 console.log(`e2e: running against ${nxVersionOutput.trim().split("\n").join(" | ")}`);
+const fixtureNode = capture("node", ["--version"], { cwd: fixtureDir }).trim();
+console.log(`e2e: node ${fixtureNode}`);
+if (process.env.NXRUST_E2E_NODE_VERSION && fixtureNode !== `v${process.env.NXRUST_E2E_NODE_VERSION}`) {
+  throw new Error(`expected node v${process.env.NXRUST_E2E_NODE_VERSION}, got ${fixtureNode}`);
+}
 // Assert the fixture-local Nx exactly (not the "Global:" line, not a prefix),
 // both for an override and for the locked default, so a leftover override in
 // node_modules can never pass as the locked version.

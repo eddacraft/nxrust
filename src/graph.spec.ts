@@ -859,10 +859,25 @@ describe("inferred default target set (TARGETS-001)", () => {
       expect(project.targets["cargo-build"]?.executor).toBe("@eddacraft/nxrust:build");
       expect(project.targets["cargo-test"]?.executor).toBe("@eddacraft/nxrust:test");
       expect(project.targets["cargo-test"]?.options?.package).toBe("foo");
+      // The JS package owns `nx-release-publish` (D-WN6); cargo publish is explicit.
+      expect(project.targets["nx-release-publish"]).toBeUndefined();
+      expect(project.targets["cargo-release-publish"]).toMatchObject({
+        executor: "@eddacraft/nxrust:release-publish",
+        dependsOn: ["^nx-release-publish"],
+        options: { package: "foo" },
+      });
       // Uncontested cargo targets keep their names.
       expect(project.targets.check?.executor).toBe("@eddacraft/nxrust:check");
       expect(project.targets.clippy?.executor).toBe("@eddacraft/nxrust:clippy");
       expect(project.targets["fmt-check"]?.executor).toBe("@eddacraft/nxrust:fmt");
+    });
+
+    it("emits no cargo publish target at all for a private JS-backed crate", async () => {
+      await markJsBacked("crates/foo");
+      const project = await inferProject(pkg({ name: "foo", publish: [] }));
+
+      expect(project.targets["nx-release-publish"]).toBeUndefined();
+      expect(project.targets["cargo-release-publish"]).toBeUndefined();
     });
 
     it("records the backing relationship in project metadata", async () => {
@@ -917,6 +932,8 @@ describe("inferred default target set (TARGETS-001)", () => {
       expect(project.targets.build).toBeDefined();
       expect(project.targets.test).toBeDefined();
       expect(project.targets["cargo-test"]).toBeUndefined();
+      expect(project.targets["nx-release-publish"]?.executor).toBe("@eddacraft/nxrust:release-publish");
+      expect(project.targets["cargo-release-publish"]).toBeUndefined();
       expect(project.metadata).toBeUndefined();
     });
   });

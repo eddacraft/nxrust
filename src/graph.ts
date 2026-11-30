@@ -415,7 +415,14 @@ function inferProjectConfig(
   }
 
   if (!isPrivate) {
-    targets["nx-release-publish"] = {
+    // `nx release publish` runs `nx-release-publish`, and a project can hold
+    // only one. On a JS-backed crate the JS package owns it (npm publish is
+    // the deliverable); claiming it would either be silently overwritten by
+    // `@nx/js` (public package) or, when the JS package is private, make
+    // `nx release publish` push the binding crate to crates.io unasked. So
+    // the cargo publish moves to `cargo-release-publish`: explicit, and the
+    // same whichever plugin order nx.json uses (D-WN6).
+    targets[jsBacked ? "cargo-release-publish" : "nx-release-publish"] = {
       dependsOn: ["^nx-release-publish"],
       executor: "@eddacraft/nxrust:release-publish",
       options: optsFor("nx-release-publish"),

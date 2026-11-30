@@ -15,9 +15,11 @@
   Nx 24 workspace (`pnpm e2e:generated`). Widened peer range → **minor** bump
   (D-008).
 - `engines.node` narrows from `>=20.0.0` to `^20.19.0 || >=22.12.0`, the union
-  of the Node ranges the supported Nx majors accept (Nx 22: `^20.19.0`; Nx 23
-  and 24 dropped Node 20). Node 20.0–20.18 was never usable with a supported
-  Nx release.
+  of Nx's official Node matrix rows for the supported majors (Nx 22:
+  `^20.19.0`, `^22.12.0`, 24, 26; Nx 23: `^22.12.0`, 24, 26; Nx's matrix has no
+  24.x row yet). Node 20.0–20.18 was never usable with a supported Nx release.
+  New CI `node-floor` jobs run the e2e smoke on Node 20.19.0 (Nx 22.7.12) and
+  Node 22.12.0 (Nx 22.7.12, 23.3.3, 24.1.0).
 - The published `createNodes` / `createNodesV2` declarations are now
   structural types instead of `@nx/devkit`'s `CreateNodes`, which Nx 22 does
   not export (TypeScript consumers on Nx 22 would have seen the export
@@ -51,6 +53,11 @@
   emits `cargo-build` / `cargo-test` there, drops the `lint` alias, and tags
   the project `metadata.nxrust.backsJsPackage`, which `list` reports. The
   workspace-root crate and crates with a stray `package.json` are unaffected.
+  The JS package also keeps `nx-release-publish`: a publishable JS-backed
+  crate's `cargo publish` moves to an explicit `cargo-release-publish` target.
+  Before, the outcome depended on plugin order and package privacy — a public
+  JS package silently dropped the cargo publish, and a private one made
+  `nx release publish` push the binding crate to crates.io (D-WN6).
   Cargo dependency edges now resolve through the pinned cargo package name,
   so a crate whose Nx project carries a different name (JS package name or a
   `project.json` rename) keeps its graph edges.

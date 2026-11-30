@@ -235,7 +235,7 @@ try {
   mkdirSync(join(bindingDir, "src"), { recursive: true });
   writeFileSync(
     join(bindingDir, "Cargo.toml"),
-    '[package]\nname = "engine_js"\nversion = "0.1.0"\nedition = "2021"\npublish = false\n\n' +
+    '[package]\nname = "engine_js"\nversion = "0.1.0"\nedition = "2021"\n\n' +
       '[dependencies]\ncore = { path = "../core" }\n',
   );
   writeFileSync(join(bindingDir, "src", "lib.rs"), "pub fn answer() -> u32 { 42 }\n");
@@ -279,6 +279,10 @@ try {
     executorOf("cargo-build") !== "@eddacraft/nxrust:build" ||
     executorOf("test")?.startsWith("@eddacraft/nxrust:") ||
     executorOf("build")?.startsWith("@eddacraft/nxrust:") ||
+    // A publishable binding crate's cargo publish must not claim the JS
+    // package's nx-release-publish (D-WN6).
+    executorOf("nx-release-publish")?.startsWith("@eddacraft/nxrust:") ||
+    executorOf("cargo-release-publish") !== "@eddacraft/nxrust:release-publish" ||
     binding.metadata?.nxrust?.backsJsPackage !== true
   ) {
     throw new Error(`JS-backed crate targets are wrong: ${JSON.stringify(binding.targets)}`);

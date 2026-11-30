@@ -64,6 +64,52 @@ jobs:
         env:
           NXRUST_E2E_NX_VERSION: ${{ matrix.nx }}
 
+  # Declared Node floors (engines.node: ^20.19.0 || >=22.12.0), each paired
+  # with an Nx major whose official matrix supports it. The plugin is built on
+  # Node 24, then the e2e smoke (pack, install, nx init, inference, list,
+  # declaration check) runs on the floor Node.
+  node-floor:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node: "20.19.0"
+            nx: "22.7.12"
+          - node: "22.12.0"
+            nx: "22.7.12"
+          - node: "22.12.0"
+            nx: "23.3.3"
+          - node: "22.12.0"
+            nx: "24.1.0"
+    name: node-floor (Node ${{ matrix.node }}, Nx ${{ matrix.nx }})
+
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.33.1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - run: pnpm e2e
+        env:
+          NXRUST_E2E_NX_VERSION: ${{ matrix.nx }}
+          NXRUST_E2E_NODE_VERSION: ${{ matrix.node }}
+
   # Fresh `create-nx-workspace` at the current Nx version: init, crate
   # generators, inferred graph edge, cached run-many, doctor.
   generated-workspace:

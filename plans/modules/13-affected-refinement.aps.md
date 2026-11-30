@@ -167,8 +167,9 @@ Promote individual Work Items to Ready when:
   `cargo-test`, drop the `lint` alias, and carry
   `metadata.nxrust.backsJsPackage`; `list` reports it. Proven by unit tests and
   the generated-workspace job (JS `test` script runs for `<binding>:test`).
-  Residual: `nx-release-publish` collision on publishable JS-backed crates →
-  module 08. _Was: Ready (promoted 2026-06-21 under D-012)._
+  The `nx-release-publish` collision on publishable JS-backed crates is
+  resolved by D-WN6 (`cargo-release-publish`). _Was: Ready (promoted
+  2026-06-21 under D-012)._
 - **Dependencies:** LIST-001 (D-012 queue order after AFFECTED-001 and LIST-001)
 - **Intent:** Model a Rust crate that backs a JS package as a first-class
   relationship, and fix the inference **defect** Anvil's audit found: a NAPI

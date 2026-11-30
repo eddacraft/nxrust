@@ -352,4 +352,6 @@ items only ship when a real consumer ask promotes them.
   and proves it in the generated-workspace job rather than shipping a
   duplicate generator. LIST-001 and WN-003 (D-WN5) land in the same PR,
   which empties the D-012 queue.
-  _Proposed 2026-11-30 — owner to confirm at next planning pass._
+  _Accepted 2026-11-30 (owner-directed: native `--explain` is the default
+  implementation; a bespoke generator is only reconsidered if a consumer
+  needs Nx 22 support for it before Nx 22 leaves LTS)._

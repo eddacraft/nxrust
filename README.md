@@ -44,22 +44,38 @@ The resulting `nx.json` entry is:
 | Unreleased | 22.6.5+, 23.x, 24.x    | `^20.19.0 \|\| >=22.12.0` |
 | 0.1 – 0.3  | 22.6.5+                | `>=20.0.0`                |
 
-The Node.js range is the union of what the supported Nx majors accept: Nx 22
-supports Node `^20.19.0` (plus 22 and 24), while Nx 23 dropped Node 20 and
-supports `^22.12.0`, 24 and 26. Nx 24 is assumed to keep at least Nx 23's
-floor (Nx only drops Node versions in a major). So a Node 20.19+ workspace
-must stay on Nx 22, and Nx 23/24 workspaces need Node 22.12+.
+**Node.js support source.** Nx publishes no `engines` field; its official
+Node matrix is the table in Nx's docs source
+(`astro-docs/src/content/docs/technologies/node/introduction.mdoc`), which the
+retired `nx.dev/.../nx-nodejs-typescript-version-matrix` URL now redirects
+to. At the `24.1.0` tag it reads:
 
-**What is actually tested** (support beyond this is by contract, not proof):
+| Nx             | Node.js (official)             |
+| -------------- | ------------------------------ |
+| 23.x (current) | 26.x, 24.x, ^22.12.0           |
+| 22.x           | 26.x, 24.x, ^22.12.0, ^20.19.0 |
 
-| Check                                                        | Nx                       | Node.js                                  | Rust                         |
-| ------------------------------------------------------------ | ------------------------ | ---------------------------------------- | ---------------------------- |
-| Unit tests, typecheck, e2e smoke, cache matrix (CI)          | 24.1.0                   | 24.x (`actions/setup-node` `24`)         | stable (`dtolnay/rust-toolchain`) |
-| e2e smoke incl. declaration check (CI `nx-compat`)           | 22.7.12, 23.3.3          | 24.x                                     | stable                       |
-| Fresh `create-nx-workspace` (CI `generated-workspace`)       | 24.1.0                   | 24.x                                     | stable + clippy/rustfmt      |
-| Local verification of this release                           | 22.7.12, 23.3.3, 24.1.0  | 26.13.1                                  | 1.100.0                      |
+That table has **no 24.x row** yet. For Nx 24 the best available evidence is
+Nx's own CI at `24.1.0` (`.github/workflows/e2e-matrix.yml` runs Node 22, 24
+and 26) and the Nx 23 floor; Nx only drops Node versions in a major. nxrust's
+`engines` is the union of the official rows for the majors it supports, so a
+Node 20.19 workspace must stay on Nx 22, and Nx 23/24 need Node 22.12+.
+`engines` is nxrust's own declaration, not Nx's support statement.
 
-Node 20.19 and 22.12 (the declared floors) are not exercised in CI.
+**What is actually tested** (anything else is supported by contract only):
+
+| Check                                                    | Nx                          | Node.js                          | Rust                              |
+| -------------------------------------------------------- | --------------------------- | -------------------------------- | --------------------------------- |
+| Unit tests, typecheck, e2e smoke, cache matrix (CI)      | 24.1.0                      | 24.x (`setup-node` `24`)         | stable (`dtolnay/rust-toolchain`) |
+| e2e smoke + declaration check (CI `nx-compat`)           | 22.7.12, 23.3.3             | 24.x                             | stable                            |
+| e2e smoke on the declared floors (CI `node-floor`)       | 22.7.12                     | 20.19.0                          | stable                            |
+|                                                          | 22.7.12, 23.3.3, 24.1.0     | 22.12.0                          | stable                            |
+| Fresh `create-nx-workspace` (CI `generated-workspace`)   | 24.1.0                      | 24.x                             | stable + clippy/rustfmt           |
+| Local verification of this release                       | 22.7.12, 23.3.3, 24.1.0     | 26.13.1, 22.12.0, 20.19.0 (Nx 22) | 1.100.0                          |
+
+Node 26 is exercised locally only. The floor jobs build nxrust on Node 24 and
+run the consumer-side e2e (pack, install, `nx g init`, inference, `list`,
+declaration check) on the floor Node.
 
 The plugin exports the canonical `createNodes` hook that Nx 23+ resolves, plus
 a `createNodesV2` alias bound to the same implementation for Nx 22. Its
@@ -167,7 +183,11 @@ it is in your package-manager workspaces, sits next to a `project.json`, or
 into one project (the napi-rs / wasm-pack layout) and the JS tooling keeps
 `build`, `test` and `lint`. nxrust then emits its cargo targets as `cargo-build` and `cargo-test`
 (no `lint` alias; `clippy`, `check`, `fmt`, `fmt-check` keep their names) and
-marks the project with `metadata.nxrust.backsJsPackage: true`. Cargo
+marks the project with `metadata.nxrust.backsJsPackage: true`. The JS
+package also owns `nx-release-publish` (so `nx release publish` publishes the
+npm package); a publishable crate's `cargo publish` is the explicit
+`cargo-release-publish` target instead, and never runs as part of
+`nx release` for such a crate. Cargo
 dependency edges follow the crate even though the project carries the JS
 package name. Metadata target tables keep their canonical names
 (`targets.test` configures `cargo-test`). A single crate at the workspace

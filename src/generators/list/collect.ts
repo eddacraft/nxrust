@@ -23,7 +23,10 @@ export interface CrateListEntry {
   tags: string[];
   /** nxrust-executor targets, alphabetised. */
   targets: string[];
-  /** Whether `nx release publish` will publish it (crate is not `publish = false`). */
+  /**
+   * Whether the crate is publishable to a cargo registry (not `publish = false`).
+   * For a JS-backed crate that is via `cargo-release-publish`, not `nx release`.
+   */
   publishable: boolean;
   /**
    * The crate root is also a JS package (napi-rs / wasm layout, WN-003): its
@@ -97,7 +100,10 @@ export function collectCrateList(
       kind: isNxRustTarget(targets.run) ? "binary" : "library",
       tags: [...(node.data?.tags ?? [])],
       targets: rustTargets,
-      publishable: isNxRustTarget(targets["nx-release-publish"]),
+      // A JS-backed crate's cargo publish lives on `cargo-release-publish` (D-WN6).
+      publishable:
+        isNxRustTarget(targets["nx-release-publish"]) ||
+        isNxRustTarget(targets["cargo-release-publish"]),
       backsJsPackage:
         (node.data?.metadata as { nxrust?: { backsJsPackage?: unknown } } | undefined)?.nxrust
           ?.backsJsPackage === true,

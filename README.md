@@ -204,7 +204,7 @@ publishes dry: those belong to `@nx/js`.
 | --- | --- | --- |
 | `nx release publish --dry-run` (JS release groups) | dry | dry |
 | `NX_DRY_RUN=true nx run <project>:nx-release-publish` | dry | dry |
-| `nx run <crate>:nx-release-publish --dryRun` / `<binding>:cargo-release-publish --dryRun` | dry | none scheduled |
+| `nx run <plain-crate>:nx-release-publish --dryRun` / `<binding>:cargo-release-publish --dryRun` | dry | none scheduled |
 | `nx run-many -t nx-release-publish cargo-release-publish --dryRun` | dry | dry |
 | **`nx run <js-package>:nx-release-publish --dryRun`** | dry | **NOT dry for its npm dependencies** |
 

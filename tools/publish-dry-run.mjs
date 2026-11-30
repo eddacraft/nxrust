@@ -4,8 +4,10 @@
 // is a dry run and that cargo publishes never pull in an npm publish.
 //
 // No registry can be mutated: the shims never forward a `publish` (or any
-// registry-writing command) to the real tool, they reject a publish without
-// `--dry-run`, and npm/cargo registries point at an unroutable address.
+// registry-writing command) to the real tool and reject a publish without
+// `--dry-run`; npm/pnpm talk only to a local registry stub (reads 404, writes
+// refused and recorded) with the developer's npm config files isolated; cargo
+// runs offline.
 //
 // Workspace shape (Nx version from NXRUST_PUBLISH_NX_VERSION, default: the
 // version nxrust is developed against):
@@ -116,12 +118,11 @@ const { appendFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const args = process.argv.slice(2);
 const writes = ["publish", "unpublish", "dist-tag", "owner", "yank", "login", "adduser"];
-// Read-only package metadata (\`npm view\` / \`npm info\`) is answered
-// locally as "not published yet" (empty output, exit 0) instead of hitting the
-// unroutable registry. @nx/js then proceeds exactly as it would for a first
-// release against a real registry, so a task that would publish live reaches
-// the publish step and is recorded (and refused) here, rather than failing
-// early at the lookup and hiding the problem.
+// Read-only metadata CLI lookups (\`npm view\` / \`npm info\`) that do come
+// through the shim are answered locally as "not published yet". @nx/js may
+// instead read metadata over HTTP, which the local registry stub answers the
+// same way; either way a task that would publish live reaches the publish
+// step and is recorded (and refused) instead of failing early at a lookup.
 const tool = ${JSON.stringify(tool)};
 if (tool !== "cargo" && ["view", "info", "show"].includes(args.find((a) => !a.startsWith("-")))) {
   appendFileSync(${JSON.stringify(metadataLog)}, JSON.stringify({ tool, args }) + "\\n");
@@ -263,11 +264,20 @@ server.listen(0, "127.0.0.1", () => process.stdout.write(String(server.address()
     });
   });
   const registryUrl = `http://127.0.0.1:${registryPort}/`;
+  // Isolate npm config so a developer ~/.npmrc (scoped registries, tokens)
+  // can never redirect a client that bypasses the shims away from the stub.
+  // (Two distinct files: npm refuses to load one file as both user and global.)
+  const emptyUserNpmrc = join(workRoot, "user.npmrc");
+  const emptyGlobalNpmrc = join(workRoot, "global.npmrc");
+  write(emptyUserNpmrc, "");
+  write(emptyGlobalNpmrc, "");
   const shimEnv = {
     ...baseEnv,
     PATH: `${shimDir}${delimiter}${process.env.PATH}`,
     npm_config_registry: registryUrl,
     NPM_CONFIG_REGISTRY: registryUrl,
+    npm_config_userconfig: emptyUserNpmrc,
+    npm_config_globalconfig: emptyGlobalNpmrc,
     npm_config_fetch_retries: "0",
     npm_config_fetch_timeout: "2000",
     CARGO_REGISTRIES_CRATES_IO_PROTOCOL: "sparse",

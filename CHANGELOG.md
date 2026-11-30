@@ -60,17 +60,19 @@
   `nx release publish` push the binding crate to crates.io (D-WN6).
 - **Fix: cargo publish targets only ever pull in cargo publishes, and forward
   `--dryRun`.** `nx-release-publish` / `cargo-release-publish` now depend on
-  the cargo publish of each in-workspace dependency — `nx-release-publish` for
-  plain crates, `cargo-release-publish` for JS-backed ones — never on a JS
-  package's npm `nx-release-publish`, and they forward CLI params to those
-  dependencies. Previously `^nx-release-publish` could schedule an npm
-  publish of a JS-backed dependency, and `nx run <crate>:nx-release-publish
-  --dryRun` ran its dependency publishes **without** `--dryRun` (live). This
-  affected every release since 0.1 for direct invocations; `nx release
-  publish` itself was unaffected because it passes `--dry-run` to every
-  task in its initial set. The `dependsOn` shape of `nx-release-publish`
-  changes from `["^nx-release-publish"]` to the equivalent object form with
-  `params: "forward"` → **minor** bump (D-008).
+  the cargo publish of exactly their in-workspace cargo dependencies —
+  `nx-release-publish` of plain crates, `cargo-release-publish` of JS-backed
+  ones, each named explicitly — and forward CLI params to them. Previously
+  `^nx-release-publish` followed every Nx graph edge, so it could schedule an
+  npm publish of a JS-backed dependency (or of a JS-backed crate's
+  package.json dependencies), and `nx run <crate>:nx-release-publish --dryRun`
+  ran its dependency publishes **without** `--dryRun` (live). This affected
+  direct invocations since 0.1; `nx release publish` itself passes
+  `--dry-run` to every task in its initial set. The release-publish executor
+  now also rejects a `package` option that differs from the target's pinned
+  crate, so a forwarded `--package` cannot retarget dependency publishes.
+  `dependsOn` of the publish targets changes shape (explicit project lists,
+  `params: "forward"`) → **minor** bump (D-008).
   Cargo dependency edges now resolve through the pinned cargo package name,
   so a crate whose Nx project carries a different name (JS package name or a
   `project.json` rename) keeps its graph edges.

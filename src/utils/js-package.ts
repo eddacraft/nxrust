@@ -94,3 +94,22 @@ export function createJsPackageDetector(workspaceRoot: string): JsPackageDetecto
     return matcher ? matcher(packageJsonPath) : false;
   };
 }
+
+/**
+ * The Nx project name of a JS-backed crate root: what Nx names the merged
+ * project. A `project.json` `name` wins, otherwise the `package.json` `name`
+ * (Nx's package.json inference). `undefined` when neither is readable.
+ */
+export function readJsProjectName(workspaceRoot: string, projectRoot: string): string | undefined {
+  for (const file of ["project.json", "package.json"]) {
+    try {
+      const name = (JSON.parse(readFileSync(join(workspaceRoot, projectRoot, file), "utf8")) as {
+        name?: unknown;
+      }).name;
+      if (typeof name === "string" && name.length > 0) return name;
+    } catch {
+      // missing or unparsable: try the next source
+    }
+  }
+  return undefined;
+}

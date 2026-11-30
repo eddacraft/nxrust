@@ -1,5 +1,6 @@
 import { logger, type ExecutorContext } from "@nx/devkit";
 import { cargoCommand } from "../../utils/cargo";
+import { formatDiagnostic } from "../../utils/diagnostics";
 
 export interface ReleasePublishExecutorSchema {
   toolchain?: string;
@@ -21,6 +22,26 @@ export default async function releasePublishExecutor(
   options: ReleasePublishExecutorSchema,
   context: ExecutorContext,
 ): Promise<{ success: boolean }> {
+  // Inferred publish targets pin the crate (`options.package`). Cargo publish
+  // dependency tasks receive the caller's CLI params (`params: "forward"`,
+  // D-WN6) so `--dryRun` reaches them; a forwarded `--package` must not
+  // silently retarget every dependency task at one crate.
+  const pinned = (
+    context.projectsConfigurations?.projects?.[context.projectName ?? ""]?.targets?.[
+      context.targetName ?? ""
+    ]?.options as { package?: unknown } | undefined
+  )?.package;
+  if (typeof pinned === "string" && options.package !== undefined && options.package !== pinned) {
+    logger.error(
+      formatDiagnostic({
+        what: `release-publish: \`package\` override \`${options.package}\` does not match this target's crate \`${pinned}\``,
+        why: "the cargo package is pinned per target, and a --package override is forwarded to every dependency publish task",
+        fix: `drop --package and run the target of the crate you want (e.g. \`nx run <project>:nx-release-publish\`)`,
+      }),
+    );
+    return { success: false };
+  }
+
   const argv: string[] = [];
 
   if (options.toolchain && options.toolchain !== "stable") {

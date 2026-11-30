@@ -1,9 +1,10 @@
 /**
  * Entry point for the `@eddacraft/nxrust` Nx plugin. Re-exports the project-graph
  * integration so `nx.json`'s `plugins: ["@eddacraft/nxrust"]` wiring sees the
- * `createNodesV2` + `createDependencies` pair.
+ * `createNodes` + `createDependencies` pair. `createNodesV2` is kept as an alias
+ * of `createNodes` for Nx 22, which resolves the V2 name first.
  */
-export { createNodesV2, createDependencies } from "./graph";
+export { createNodes, createNodesV2, createDependencies } from "./graph";
 
 /**
  * Cross-language test-seam contract (D-WN4 / D-009). Severs the inherited

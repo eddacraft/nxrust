@@ -7,7 +7,7 @@ modelling crate dependencies in the Nx project graph so `nx affected`,
 caching, and release work the same way across Rust crates and TypeScript
 projects.
 
-Apache-2.0, Nx 22, single npm package. See
+Apache-2.0, Nx 22 / 23 / 24, single npm package. See
 [`docs/product-spec.md`](./docs/product-spec.md) for the long-form product
 thesis and roadmap, and [`plans/`](./plans/) for the live work plan.
 
@@ -18,13 +18,35 @@ pnpm add -D @eddacraft/nxrust
 # or: npm i -D @eddacraft/nxrust  / yarn add -D @eddacraft/nxrust
 ```
 
-Register in `nx.json`:
+Then run the init generator — `nx add @eddacraft/nxrust` does both steps in
+one go:
+
+```sh
+nx g @eddacraft/nxrust:init
+```
+
+`init` registers the plugin in `nx.json` (pass `--addPlugin=false`, or set
+`NX_ADD_PLUGINS=false`, to skip that), adds the `rustSources` /
+`rustWorkspace` named inputs every inferred target hashes, and writes a
+`Cargo.toml` workspace root and `rust-toolchain.toml` when they are missing.
+The resulting `nx.json` entry is:
 
 ```json
 {
   "plugins": ["@eddacraft/nxrust"]
 }
 ```
+
+### Nx compatibility
+
+| nxrust     | Nx (`@nx/devkit` peer) | Proven in CI                                                                          |
+| ---------- | ---------------------- | ------------------------------------------------------------------------------------- |
+| Unreleased | 22.6.5+, 23.x, 24.x    | Nx 24.1.0 (unit, e2e, cache matrix, generated workspace); Nx 22.7.12 and 23.3.3 (e2e) |
+| 0.1 – 0.3  | 22.6.5+                | Nx 22.7.x                                                                             |
+
+The plugin exports the canonical `createNodes` hook that Nx 23+ resolves, plus
+a `createNodesV2` alias bound to the same implementation for Nx 22. Nx 23
+dropped Node.js 20 support, so Nx 23/24 workspaces need Node.js 22 or newer.
 
 ## Why Cargo-native?
 

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Nx 23 and Nx 24 support.** The `@nx/devkit` peer range widens from
+  `^22.6.5` to `^22.6.5 || ^23.0.0 || ^24.0.0`, and nxrust is now developed
+  and tested against Nx 24.1.0 (the current stable major; 23 and 22 are in
+  Nx LTS). The plugin exports the canonical `createNodes` hook that Nx 23+
+  resolves, keeping `createNodesV2` as an alias of the same implementation for
+  Nx 22, so every supported major infers the identical graph. The
+  `DependencyType` import moves from the internal `nx/src/config/project-graph`
+  path to the public `@nx/devkit` export. CI now proves the e2e smoke on Nx
+  22.7.12, 23.3.3 and 24.1.0, plus a freshly generated `create-nx-workspace`
+  Nx 24 workspace (`pnpm e2e:generated`). Widened peer range → **minor** bump
+  (D-008).
+- `init` (and therefore `nx add @eddacraft/nxrust`) now registers
+  `@eddacraft/nxrust` in `nx.json#plugins`. Previously it only wrote the
+  named inputs, so a fresh `nx add` left a workspace with no inferred Rust
+  projects until the plugin entry was added by hand. Existing string or
+  `{ plugin, options }` registrations are left untouched; pass
+  `--addPlugin=false` or set `NX_ADD_PLUGINS=false` to opt out.
 - Cargo/toolchain failures now surface as structured nxrust diagnostics
   (DIAG-002). A missing `cargo`, an uninstalled toolchain channel or target, a
   nightly-only invocation, or an unsafe `rust-toolchain` literal are classified

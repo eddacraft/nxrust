@@ -91,7 +91,9 @@ historical reference; full detail in
 - **Apache-2.0** across nxrust's own code. Monodon MIT code may be borrowed
   where useful, with per-file attribution and a `THIRD-PARTY-NOTICES.md` at
   repo root preserving the MIT terms.
-- Nx **22.x** target. No back-support for Nx 19/20/21 in the v0.x line.
+- Nx **22.6.5+, 23.x, 24.x** (D-013). Developed against the current
+  stable Nx major; Nx LTS majors stay in the peer range while Nx supports
+  them. No back-support for Nx 19/20/21 in the v0.x line.
 - Cargo stays the build engine. This plugin wraps invocation only — it
   never re-implements compilation or dependency resolution.
 - Must work locally without remote-cache credentials — cache miss, not
@@ -122,6 +124,7 @@ historical reference; full detail in
 | 14  | [diagnostics](./modules/14-diagnostics.aps.md)                                     | 6.14     | Actionable error messages for cargo / toolchain / tool-missing failures                                    | In Progress (DIAG-001/002 + CACHE-OBS-001 Complete on main) | —            |
 | 15  | [monodon-migration](./modules/15-monodon-migration.aps.md)                         | 6.15     | `migrate-from-monodon` generator + compatibility aliases                                                   | Proposed                                                   | 03, 07       |
 | 16  | [adoption-and-docs](./modules/16-adoption-and-docs.aps.md)                         | 8.3, 8.4 | `create-nx-workspace` preset, docs site, examples, Nx Console schemas, v1.0 stable contract                | Proposed                                                   | most         |
+| 17  | [nx-compatibility](./modules/17-nx-compatibility.aps.md)                           | 8.4      | Track the current stable Nx major; prove every supported Nx major in CI                                    | In Progress (NXCOMPAT-001 in review)                       | 01           |
 
 **Promotion rule.** Modules 02-16 stay Proposed until at least one of their
 items has a real downstream ask — an issue, a Slack ping, or a direct
@@ -192,7 +195,7 @@ items only ship when a real consumer ask promotes them.
 | Risk                                                                         | Impact | Mitigation                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `target/` caching yields stale artefacts under remote cache                  | high   | Narrow `outputs` per target; cache reports not whole `target/` subtrees. **Resolved 2026-05-12** for `test` (now `outputs: []`) and **2026-05-29** for `build` (narrowed to per-binary/per-rlib paths via CACHE-002, with a `narrowBuildOutputs: false` escape hatch for target-dir/custom-profile/unsupported crate types). Contract closed in `04-cache-semantics` (Complete). |
-| Nx 22 project-graph plugin API drifts on minor upgrades                      | medium | Small public surface (`createNodesV2` + `createDependencies` only); CI smoke test pins the contract; semver-backed schemas land in `16-adoption-and-docs` for v1.0.                                                                                                                                                                                                              |
+| Nx project-graph plugin API drifts across majors                             | medium | Small public surface (`createNodes` + `createNodesV2` alias + `createDependencies`); CI e2e matrix across every Nx major in the peer range plus a generated-workspace job (module 17); semver-backed schemas land in `16-adoption-and-docs` for v1.0.                                                                                                                                                                                                              |
 | `cargo metadata` performance on large workspaces                             | medium | Mtime-keyed `Cargo.lock` cache already in `graph.ts`; performance-tracking in `02-workspace-inference-and-graph` and `13-affected-refinement`.                                                                                                                                                                                                                                   |
 | Consumer switchover breaks the consumer's pnpm graph mid-flight              | medium | Switch only after the consumer's own CI smoke is green; keep a revert commit ready. Repeats per major version bump.                                                                                                                                                                                                                                                              |
 | Speculative builds outpace real demand                                       | high   | Per-item consumer-driven promotion (D-007). **Updated 2026-06-10:** demand for the full adapter confirmed (D-010); promotion now proceeds in dependency/roadmap order, one Ready slice at a time, so build order still tracks the roadmap rather than speculation.                                                                                                               |
@@ -242,7 +245,7 @@ items only ship when a real consumer ask promotes them.
 - **D-002:** Licence — Apache-2.0 (not MIT). Explicit patent grant.
   _Accepted._
 - **D-003:** Nx version floor — `@nx/devkit ^22.6.5`. No back-support
-  for Nx 19/20/21 in the v0.x line. _Accepted._
+  for Nx 19/20/21 in the v0.x line. _Accepted. Range widened by D-013._
 - **D-004:** Build target — CommonJS to `./dist`. Nx devkit plugins are
   consumed by Nx's Node runtime; ESM offers no win here. _Accepted._
 - **D-005:** Distribution channel — publish `@eddacraft/nxrust` to npm,
@@ -333,3 +336,11 @@ items only ship when a real consumer ask promotes them.
   and TARGETS-002 are Released in `0.3.0`. The next Ready slice is
   **AFFECTED-001**, then LIST-001, then WN-003. _Accepted 2026-06-21
   (consumer-driven via Anvil); next-pointer reconciled 2026-08-10._
+- **D-013:** Nx support window (2026-11-30). nxrust develops against the
+  current stable Nx major (24.1.0 at adoption) and keeps every Nx major that
+  Nx itself still supports (current + LTS: 24, 23, 22) inside the
+  `@nx/devkit` peer range, each proven by a CI e2e job. The plugin exports
+  the canonical `createNodes` plus a `createNodesV2` alias until Nx 22 leaves
+  Nx LTS (expected ~2027-04), at which point the alias and the 22 job drop in
+  a minor. Widening the peer range is a **minor** bump (D-008). Tracked in
+  module 17. _Accepted 2026-11-30 (owner-directed Nx 24 modernisation)._

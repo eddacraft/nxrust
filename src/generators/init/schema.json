@@ -9,6 +9,10 @@
       "type": "boolean",
       "default": false,
       "description": "Skip the post-generation `nx format`."
+    },
+    "addPlugin": {
+      "type": "boolean",
+      "description": "Register `@eddacraft/nxrust` in `nx.json#plugins` so Rust crates are inferred. Defaults to true unless `NX_ADD_PLUGINS=false`."
     }
   },
   "required": []

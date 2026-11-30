@@ -141,8 +141,14 @@ Promote individual Work Items to Ready when:
 
 ### AFFECTED-001 — `nxrust explain affected <crate>` (ISS-004 #4)
 
-- **Status:** Ready (promoted 2026-06-21 under D-012 — Anvil's #4 upstream ask;
-  not yet built. **Next Ready slice** after CACHE-OBS-001. Reconciled 2026-08-10.)
+- **Status:** Complete — satisfied upstream (2026-11-30, D-014). Nx 23+ ships
+  `nx affected --explain`, and nxrust's explicit inferred inputs make its
+  reasons Cargo-accurate (crate file, `Cargo.lock` / workspace manifest via
+  `rustWorkspace`, dependency crate via `^rustSources`). Delivered as the
+  [`explain-affected` recipe](../../docs/recipes/explain-affected.md) plus a
+  `pnpm e2e:generated` assertion, instead of a bespoke generator that would
+  duplicate Nx. Nx 22 users (no `--explain`) get the recipe's manual path until
+  Nx 22 leaves LTS. _Was: Ready (promoted 2026-06-21 under D-012)._
 - **Dependencies:** none
 - **Intent:** Explain Nx's affected verdict for a Rust crate — cargo path /
   workspace dependency edges and the lockfile/manifest inputs that mark it

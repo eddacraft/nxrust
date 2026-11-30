@@ -64,6 +64,12 @@ JS+Rust monorepos.
   and is not part of `nx release publish`. Open for this module: which
   version actions `nx release version` applies to such merged projects
   (whether `Cargo.toml` is bumped alongside `package.json`).
+  _Observed 2026-12-01 (Nx 24.1.0):_ with Rust crates in a release group,
+  `nx release publish --dry-run` stops with "Cannot find
+  crates/<crate>/package.json" — Nx's default version actions are JS-only, so
+  `nx release` over crates needs Rust version actions, which nxrust does not
+  ship yet. This module owns that; `pnpm e2e:publish` exercises the publish
+  targets directly and via `NX_DRY_RUN` instead.
 
 **Release modes (spec §6.8):**
 

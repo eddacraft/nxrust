@@ -16,11 +16,7 @@ import { dirname, join, relative } from "node:path";
 import type { CargoMetadata, CargoPackage } from "./models/cargo-metadata";
 import { cargoMetadata, isExternal } from "./utils/cargo";
 import { resolveToolchain, validateChannelLiteral } from "./utils/rust-toolchain";
-import {
-  createJsPackageDetector,
-  readJsProjectName,
-  type JsPackageDetector,
-} from "./utils/js-package";
+import { createJsPackageDetector, type JsPackageDetector } from "./utils/js-package";
 import { isNxRustTarget } from "./utils/rust-project";
 import { resolveEnvTargetDirRoot } from "./utils/target-dir";
 import {
@@ -91,11 +87,9 @@ function workspaceFingerprint(workspaceRoot: string, knownManifests: readonly st
   // of roots rather than file mtimes so unrelated package.json edits don't
   // re-spawn `cargo metadata`.
   const isJsPackage = createJsPackageDetector(workspaceRoot);
-  // The JS project name feeds publish ordering (D-WN6), so a rename counts too.
   const jsBacked = knownManifests
     .map((manifest) => normalizePath(relative(workspaceRoot, dirname(manifest))) || ".")
     .filter((root) => isJsPackage(root))
-    .map((root) => `${root}=${readJsProjectName(workspaceRoot, root) ?? ""}`)
     .sort();
   const parts = [
     `jsBacked:${jsBacked.join(",")}`,
@@ -680,10 +674,14 @@ function indexVersions(metadata: CargoMetadata): Map<string, string> {
  * a JS-backed project's Nx dependencies also include its package.json
  * workspace deps, whose `nx-release-publish` is an npm publish.
  *
- * - plain upstream crates → their `nx-release-publish` (cargo publish), by
- *   cargo package name (Nx substitutes project.json renames in `projects`);
- * - JS-backed upstream crates → their `cargo-release-publish`, by the Nx
- *   project name of the merged JS project (`readJsProjectName`).
+ * - plain upstream crates → their `nx-release-publish` (cargo publish);
+ * - JS-backed upstream crates → their `cargo-release-publish`.
+ *
+ * Both are named by **cargo package name**, which is the name nxrust's
+ * `createNodes` gives the project. When another source renames it (a
+ * project.json `name`, the JS package's `name` or `package.json#nx.name`),
+ * Nx's project-name substitution rewrites the `projects` entries to the final
+ * name, so nxrust never has to guess how the merged project ends up named.
  *
  * Every entry forwards CLI params (`params: "forward"`) so `--dryRun`,
  * `--registry` etc. reach the dependency publishes: a dry run must never
@@ -701,21 +699,7 @@ function cargoPublishDependsOn(
   for (const dep of pkg.dependencies) {
     if (dep.kind === "dev" || !dep.path || isExternal(dep, workspaceRoot)) continue;
     const depRoot = normalizePath(relative(workspaceRoot, dep.path)) || ".";
-    if (!isJsPackage(depRoot)) {
-      plainUpstream.add(dep.name);
-      continue;
-    }
-    const nxName = readJsProjectName(workspaceRoot, depRoot);
-    if (nxName) {
-      jsBackedUpstream.add(nxName);
-    } else {
-      // Can't name it: leave it out rather than guess. `cargo publish` then
-      // fails loudly if that crate is not on the registry yet.
-      logger.warn(
-        `nxrust:publish-order-unresolved: cannot resolve the Nx project for JS-backed crate ` +
-          `\`${dep.name}\` (${depRoot}); publish it with its cargo-release-publish target first.`,
-      );
-    }
+    (isJsPackage(depRoot) ? jsBackedUpstream : plainUpstream).add(dep.name);
   }
 
   const entries: TargetDependencyConfig[] = [];
